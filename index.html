@@ -203,8 +203,8 @@ main{padding-bottom:110px}
     <label class="w">Токен GitHub<input id="sk" type="password" autocomplete="off" placeholder="github_pat_…"></label>
     <label>Владелец<input id="so" autocomplete="off"></label>
     <label>Репозиторий с данными<input id="sr" autocomplete="off"></label>
-    <label class="w">Ключ OpenAI для Whisper (необязательно)<input id="sw" type="password" autocomplete="off" placeholder="sk-…"></label>
-    <p class="note">Ключи хранятся только на этом устройстве и уходят только в GitHub и OpenAI. Без ключа OpenAI голос распознаёт сам телефон или браузер.</p>
+    <label class="w">Ключ Whisper: Groq бесплатно или OpenAI (необязательно)<input id="sw" type="password" autocomplete="off" placeholder="gsk_… или sk-…"></label>
+    <p class="note">Бесплатный ключ: console.groq.com → API Keys. Ключи хранятся только на этом устройстве и уходят только в GitHub и в сервис распознавания. Без ключа голос распознаёт сам телефон или браузер.</p>
     <p class="note" id="sst"></p>
   </div>
   <div class="acts"><button type="button" class="btn" id="stest">Проверить</button><span style="display:flex;gap:10px"><button type="button" class="btn" id="sc">Закрыть</button><button class="btn main">Сохранить</button></span></div>
@@ -511,9 +511,9 @@ $('#mic').addEventListener('click',async()=>{
         const type=mr.mimeType||'audio/mp4',blob=new Blob(chunks,{type}),ext=type.includes('webm')?'webm':type.includes('ogg')?'ogg':'m4a';
         $('#qs').textContent='Whisper расшифровывает…';
         try{
-          const fd=new FormData();fd.append('file',blob,'voice.'+ext);fd.append('model','whisper-1');fd.append('language','ru');
-          const r=await fetch('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+cfg.oai},body:fd});
-          if(!r.ok)throw new Error(r.status===401?'ключ OpenAI не подходит':'OpenAI ответил '+r.status);
+          const fd=new FormData();fd.append('file',blob,'voice.'+ext);const groq=cfg.oai.startsWith('gsk_');fd.append('model',groq?'whisper-large-v3-turbo':'whisper-1');fd.append('language','ru');
+          const r=await fetch(groq?'https://api.groq.com/openai/v1/audio/transcriptions':'https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+cfg.oai},body:fd});
+          if(!r.ok)throw new Error(r.status===401?'ключ Whisper не подходит':r.status===429?'лимит Groq на сейчас исчерпан, попробуй через минуту':'Whisper ответил '+r.status);
           const j=await r.json();const t=(j.text||'').trim();
           $('#qi').value=($('#qi').value?$('#qi').value+' ':'')+t;$('#qs').textContent=t?'Готово. Нажми «Добавить».':'Ничего не расслышал, попробуй ещё раз.';
         }catch(err){$('#qs').textContent='Не получилось: '+err.message}
