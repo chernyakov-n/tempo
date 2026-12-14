@@ -135,8 +135,8 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
 .seg button{border:0;background:none;border-radius:19px;min-height:38px;padding:0 16px;font-weight:700;color:var(--mute)}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
 .tl{position:relative;margin:6px 0 16px}
-.hr{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
-.hr span{position:absolute;left:0;top:-9px;background:var(--bg);padding-right:6px;font-size:12px;font-weight:700;color:var(--mute)}
+.thr{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.thr span{position:absolute;left:0;top:-9px;background:var(--bg);padding-right:6px;font-size:12px;font-weight:700;color:var(--mute)}
 .blk{position:absolute;display:flex;align-items:flex-start;border-radius:10px;background:color-mix(in srgb,var(--c) 38%,var(--card));border-left:5px solid var(--c);overflow:hidden}
 .blk.sm .ck{height:26px}.blk.sm .bt{padding-top:4px}.blk.sm .bt b{-webkit-line-clamp:1;font-size:13px}
 .blk.bs{background:var(--shoot);border-left-color:#9d87e0}
@@ -147,8 +147,8 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
 .bt{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;background:none;border:0;text-align:start;padding:6px 6px 4px 0;height:100%;color:inherit}
 .bt b{display:block;font-size:14px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .bt small{display:block;font-size:12px;color:var(--ink);opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.now{position:absolute;left:44px;right:0;height:0;border-top:2px solid #e0605a;z-index:3}
-.now::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:#e0605a}
+.tnow{position:absolute;left:44px;right:0;height:0;border-top:2px solid #e0605a;z-index:3}
+.tnow::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:#e0605a}
 .fsw .subs{margin:0}.fsw input{width:100%}
 .sheet h2{font-size:24px;margin-bottom:12px}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -348,11 +348,11 @@ function timeline(bl){
   let clus=[],cend=-1;const ce=[];const flush=()=>{const n=Math.max(...clus.map(b=>b.c+1));clus.forEach(b=>b.n=n);clus=[];ce.length=0};
   for(const b of tm){if(clus.length&&b.s>=cend)flush();let c=ce.findIndex(e=>e<=b.s);if(c<0){c=ce.length;ce.push(0)}ce[c]=b.e;b.c=c;clus.push(b);cend=Math.max(cend,b.e)}
   if(clus.length)flush();
-  let o='';for(let m=st;m<=en;m+=60)o+=`<div class="hr" style="top:${(m-st)/60*HH}px"><span>${pad(Math.floor(m/60)%24)}:00</span></div>`;
+  let o='';for(let m=st;m<=en;m+=60)o+=`<div class="thr" style="top:${(m-st)/60*HH}px"><span>${pad(Math.floor(m/60)%24)}:00</span></div>`;
   for(const b of tm){const x=b.x,s=x.s||[],top=(b.s-st)/60*HH,ht=Math.max((b.e-b.s)/60*HH-3,28);
     const sub=[fmt(b.s)+'–'+fmt(b.e),P[x.p]?.name||'',s.length?s.filter(z=>z.done).length+'/'+s.length:''].filter(Boolean).join(' · ');
     o+=`<div class="blk${ht<44?' sm':''}${x.done?' done':''}${x.k==='shoot'?' bs':''}" style="--c:${esc(col(x.p))};top:${top}px;height:${ht}px;left:calc(46px + (100% - 46px)*${b.c}/${b.n});width:calc((100% - 46px)/${b.n} - 4px)" data-id="${esc(b.i)}"><button class="ck" data-ck aria-label="Отметить: ${esc(x.t)}"><span></span></button><button class="bt" data-ed><b>${x.k==='shoot'?'Съёмка: ':''}${esc(x.t)}</b>${ht>=44?`<small>${esc(sub)}</small>`:''}</button></div>`}
-  if(day===T){const d=new Date();let m=d.getHours()*60+d.getMinutes();if(d.getHours()<5)m+=1440;if(m>=st&&m<=en)o+=`<div class="now" style="top:${(m-st)/60*HH}px"></div>`}
+  if(day===T){const d=new Date();let m=d.getHours()*60+d.getMinutes();if(d.getHours()<5)m+=1440;if(m>=st&&m<=en)o+=`<div class="tnow" style="top:${(m-st)/60*HH}px"></div>`}
   return `<div class="tl" style="height:${(en-st)/60*HH+10}px">${o}</div>`;
 }
 let dmode=ls.get('tempo-dmode')||'t',tlScroll=true;
@@ -376,7 +376,7 @@ function vDay(){
     if(ro.length)h+='<p class="grp">У Ромы</p>'+ro.map(([i,x])=>card(i,x)).join('');
     if(und.length)h+='<p class="grp">Сделано</p>'+und.map(([i,x])=>card(i,x)).join('');
     $('#dlist').innerHTML=h;
-    if(tlScroll&&timed.length&&!document.querySelector('.ov.on')){tlScroll=false;const go=()=>{const tg=document.querySelector('#dlist .now')||document.querySelector('#dlist .blk:not(.done)')||document.querySelector('#dlist .blk');if(tg)scrollTo({top:Math.max(0,tg.getBoundingClientRect().top+scrollY-innerHeight*0.3)})};if(document.readyState==='complete')setTimeout(go,80);else addEventListener('load',()=>setTimeout(go,120),{once:true})}
+    if(tlScroll&&timed.length&&!document.querySelector('.ov.on')){tlScroll=false;const go=()=>{const tg=document.querySelector('#dlist .tnow')||document.querySelector('#dlist .blk:not(.done)')||document.querySelector('#dlist .blk');if(tg)scrollTo({top:Math.max(0,tg.getBoundingClientRect().top+scrollY-innerHeight*0.3)})};if(document.readyState==='complete')setTimeout(go,80);else addEventListener('load',()=>setTimeout(go,120),{once:true})}
     return;
   }
   let h=sh.map(([i,x])=>`<div class="shoot" data-id="${esc(i)}" data-ed>Съёмка: ${esc(x.t)}</div>`).join('');
