@@ -26,6 +26,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system
 .gear{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center}
 .gear svg{width:18px;height:18px}
 .note{font-size:13px;color:var(--mute);margin:4px 0 0;grid-column:1/-1}
+.out{display:block;width:100%;margin-top:14px;min-height:44px;border-radius:12px;border:1px solid var(--bad);background:transparent;color:var(--ink);font:inherit;font-weight:700}
+.out.sure{background:var(--bad)}
 h1,h2,h3{font-weight:800;line-height:1.08;margin:0;letter-spacing:-.01em}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -208,6 +210,7 @@ main{padding-bottom:110px}
     <p class="note" id="sst"></p>
   </div>
   <div class="acts"><button type="button" class="btn" id="stest">Проверить</button><span style="display:flex;gap:10px"><button type="button" class="btn" id="sc">Закрыть</button><button class="btn main">Сохранить</button></span></div>
+  <button type="button" class="out" id="slo">Выйти с этого устройства</button>
 </form></div>
 <div class="toast" id="toast"><span id="tt"></span><button id="tu">Отменить</button></div>
 
@@ -536,6 +539,12 @@ $('#mic').addEventListener('click',async()=>{
 function openS(){$('#sk').value=cfg.token;$('#so').value=cfg.owner;$('#sr').value=cfg.repo;$('#sw').value=cfg.oai;$('#sst').textContent='';$('#sov').classList.add('on')}
 $('#gear').addEventListener('click',openS);
 $('#sc').addEventListener('click',()=>$('#sov').classList.remove('on'));
+$('#slo').addEventListener('click',async()=>{const b=$('#slo');
+  if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent=dirty?`Не отправлено изменений: ${dirty}. Всё равно выйти?`:'Точно выйти? Токен и задачи сотрутся с этого устройства';return}
+  for(const k of['tempo-cfg','tempo-data','tempo-dirty','tempo-last'])localStorage.removeItem(k);
+  try{for(const k of await caches.keys())await caches.delete(k)}catch(e){}
+  location.replace(location.pathname)});
+$('#gear').addEventListener('click',()=>{const b=$('#slo');b.classList.remove('sure');b.textContent='Выйти с этого устройства';b.hidden=!cfg.token&&!Object.keys(D.items||{}).length});
 $('#sov').addEventListener('click',e=>{if(e.target===$('#sov'))$('#sov').classList.remove('on')});
 const readS=()=>({...cfg,token:$('#sk').value.trim(),owner:$('#so').value.trim()||'chernyakov-n',repo:$('#sr').value.trim()||'tempo-data',oai:$('#sw').value.trim()});
 $('#stest').addEventListener('click',async()=>{const old=cfg;cfg=readS();$('#sst').textContent='Проверяю…';
