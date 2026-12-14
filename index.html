@@ -267,7 +267,7 @@ let cfg={owner:'chernyakov-n',repo:'tempo-data',path:'data.json',token:'',oai:''
 let D=ls.get('tempo-data')||{v:1,meta:{},projects:{},items:{}};
 let dirty=ls.get('tempo-dirty')||0,lastSync=ls.get('tempo-last')||0,busy=false;
 function rebuild(){P={};I={};for(const[k,x]of Object.entries(D.projects||{}))if(!x.del)P[k]=x;for(const[k,x]of Object.entries(D.items||{}))if(!x.del)I[k]=x;M={...M,...(D.meta||{})}}
-function persist(ch){if(ch){dirty++;ls.set('tempo-dirty',dirty)}ls.set('tempo-data',D);syncUI()}
+let autoT;function persist(ch){if(ch){dirty++;ls.set('tempo-dirty',dirty);clearTimeout(autoT);if(cfg.token)autoT=setTimeout(()=>sync(true),4000)}ls.set('tempo-data',D);syncUI()}
 function syncUI(e){const b=$('#sy');b.className='sync'+(busy?' busy':e?' err':dirty?' dirty':'');
   $('#syt').textContent=busy?'Синхронизирую…':e?'Ошибка синхронизации':dirty?`Отправить изменения: ${dirty}`:lastSync?'Синхронизировано '+new Date(lastSync).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}):'Синхронизировать'}
 const b64e=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=8192)r+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(r)};
@@ -279,7 +279,8 @@ async function gh(method,body){
   return r.json();
 }
 function merge(a,b){const o={v:1,meta:((a.meta||{}).u||0)>=((b.meta||{}).u||0)?a.meta:b.meta,projects:{},items:{}};
-  for(const c of['projects','items']){const A=a[c]||{},B=b[c]||{};for(const id of new Set([...Object.keys(A),...Object.keys(B)])){const x=A[id],y=B[id];o[c][id]=!x?y:!y?x:((x.u||0)>=(y.u||0)?x:y)}}return o}
+  for(const c of['projects','items']){const A=a[c]||{},B=b[c]||{};for(const id of new Set([...Object.keys(A),...Object.keys(B)])){const x=A[id],y=B[id];o[c][id]=!x?y:!y?x:mergeObj(x,y)}}return o}
+function mergeObj(x,y){const[n,o]=(x.u||0)>=(y.u||0)?[x,y]:[y,x];if(n.del)return n;if(o.del)return n;const r={...o,...n};delete r.del;return r}
 async function sync(quiet){
   if(busy)return;if(!cfg.token){if(!quiet)openS();return}
   busy=true;syncUI();
@@ -372,11 +373,11 @@ function vDay(){
     let h=sh.filter(([,x])=>!x.tm).map(([i,x])=>`<div class="shoot" data-id="${esc(i)}" data-ed>Съёмка: ${esc(x.t)}</div>`).join('');
     if(late.length)h+='<p class="grp">Хвосты с прошлых дней</p>'+late.map(([i,x])=>card(i,x,{late:1})).join('');
     if(un.length)h+='<p class="grp">Без времени — открой задачу и поставь начало</p>'+un.map(([i,x])=>card(i,x)).join('');
-    h+=timed.length?timeline(timed):(un.length?'':'<p class="empty">На этот день задач нет.</p>');
+    h+=timeline(timed);
     if(ro.length)h+='<p class="grp">У Ромы</p>'+ro.map(([i,x])=>card(i,x)).join('');
     if(und.length)h+='<p class="grp">Сделано</p>'+und.map(([i,x])=>card(i,x)).join('');
     $('#dlist').innerHTML=h;
-    if(tlScroll&&timed.length&&!document.querySelector('.ov.on')){tlScroll=false;const go=()=>{const tg=document.querySelector('#dlist .tnow')||document.querySelector('#dlist .blk:not(.done)')||document.querySelector('#dlist .blk');if(tg)scrollTo({top:Math.max(0,tg.getBoundingClientRect().top+scrollY-innerHeight*0.3)})};if(document.readyState==='complete')setTimeout(go,80);else addEventListener('load',()=>setTimeout(go,120),{once:true})}
+    if(tlScroll&&(timed.length||day===T)&&!document.querySelector('.ov.on')){tlScroll=false;const go=()=>{const tg=document.querySelector('#dlist .tnow')||document.querySelector('#dlist .blk:not(.done)')||document.querySelector('#dlist .blk');if(tg)scrollTo({top:Math.max(0,tg.getBoundingClientRect().top+scrollY-innerHeight*0.3)})};if(document.readyState==='complete')setTimeout(go,80);else addEventListener('load',()=>setTimeout(go,120),{once:true})}
     return;
   }
   let h=sh.map(([i,x])=>`<div class="shoot" data-id="${esc(i)}" data-ed>Съёмка: ${esc(x.t)}</div>`).join('');
@@ -515,9 +516,9 @@ $('#fm').addEventListener('submit',e=>{
   let p=$('#fp').value;if(p==='__new'){const n=$('#fpn').value.trim();if(!n){$('#fpn').focus();return}p=newProj(n)}
   const old=cur?I[cur]:{};
   const x={...old,t:$('#ft').value.trim(),p,w:$('#fw').value,d:$('#fd').value,due:$('#fdue').value,h:num($('#fh1').value),k:$('#fk').value,ask:$('#fa').checked,done:$('#fdn').checked,n:$('#fn').value.trim(),o:old.o??nextO()};
-  const f=$('#ff').value;if(f!=='')x.f=num(f);else delete x.f;
-  const tmv=$('#ftm').value;if(tmv)x.tm=tmv;else delete x.tm;
-  const fv=$('#fsi').value.trim();if(fv)fsub.push({t:fv,done:false});if(fsub.length)x.s=fsub;else delete x.s;
+  const f=$('#ff').value;x.f=f!==''?num(f):'';
+  x.tm=$('#ftm').value||'';
+  const fv=$('#fsi').value.trim();if(fv)fsub.push({t:fv,done:false});x.s=fsub;
   const c=$('#fcap').value;if(x.k==='shoot'&&c!=='')x.cap=num(c);else delete x.cap;
   if(!x.t)return;
   const id=cur||('i'+Date.now().toString(36));close();upd(id,x,cur?null:'Добавлено'+(x.d?' на '+fm(x.d):''));
@@ -624,7 +625,7 @@ $('#stest').addEventListener('click',async()=>{const old=cfg;cfg=readS();$('#sst
   catch(e){$('#sst').textContent='Не получилось: '+e.message}cfg=old});
 $('#sfm').addEventListener('submit',e=>{e.preventDefault();cfg=readS();ls.set('tempo-cfg',cfg);$('#sov').classList.remove('on');micUI();sync()});
 $('#sy').addEventListener('click',()=>sync());
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!dirty)sync(true)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync(true)});
 
 /* старт */
 rebuild();render();micUI();syncUI();
