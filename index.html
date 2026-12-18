@@ -34,7 +34,8 @@ button{cursor:pointer}
 :focus-visible{outline:3px solid var(--okd);outline-offset:2px}
 [hidden]{display:none!important}
 .wrap{max-width:1400px;margin:0 auto;padding:0 clamp(20px,5vw,64px)}
-header{padding:clamp(24px,4vw,52px) 0 8px}
+header.wrap{padding-top:28px;padding-bottom:20px}
+@media(min-width:761px){header.wrap{padding-top:96px;padding-bottom:56px}}
 .hd{display:flex;justify-content:space-between;gap:16px;align-items:end;flex-wrap:wrap}
 .hd h1{font-size:clamp(30px,5vw,44px)}
 .hd p{margin:4px 0 0;color:var(--mute)}
