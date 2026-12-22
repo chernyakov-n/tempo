@@ -13,7 +13,7 @@
 <meta name="theme-color" content="#f3f6f1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#161d19" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f6f1,#161d19);--card:light-dark(#ffffff,#1f2823);--ink:light-dark(#22302a,#e5ede7);--mute:light-dark(#66756b,#9aab9f);--line:light-dark(#e0e8de,#2d3a32);--soft:light-dark(#e6f1e6,#243229);--ok:#8fcfa4;--okd:light-dark(#3f8f5e,#8fcfa4);--over:#f4c393;--bad:#ef9d9d;--badd:light-dark(#b84a4a,#f2a9a9);--shoot:#cdbdf2;--vac:light-dark(#e3f0fa,#1d2d38)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -263,12 +263,21 @@ const V=['day','week','month','projects'];
 let P={},I={},M={lastDay:'2026-12-24',vacFrom:'2026-12-25',vacTo:'2027-01-09',start:'2026-12-14'};
 let cur=null,pcur=null,undo=null,tm,pend=false;
 /* хранилище: localStorage + GitHub */
-const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+/* мост к iPhone-приложению: есть только внутри него, на сайте NB = null */
+const NB=window.webkit?.messageHandlers?.tempo||null,npost=o=>{if(NB)NB.postMessage(o)};
+const ls={get:k=>{if(NB&&k==='tempo-cfg')return window.__tempoCfg||null;try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set:(k,v)=>{if(NB&&k==='tempo-cfg'){npost({t:'cfg',v});return}try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg={owner:'chernyakov-n',repo:'tempo-data',path:'data.json',token:'',oai:'',...(ls.get('tempo-cfg')||{})};
 let D=ls.get('tempo-data')||{v:1,meta:{},projects:{},items:{}};
 let dirty=ls.get('tempo-dirty')||0,lastSync=ls.get('tempo-last')||0,busy=false;
 function rebuild(){P={};I={};for(const[k,x]of Object.entries(D.projects||{}))if(!x.del)P[k]=x;for(const[k,x]of Object.entries(D.items||{}))if(!x.del)I[k]=x;M={...M,...(D.meta||{})}}
-let autoT;function persist(ch){if(ch){dirty++;ls.set('tempo-dirty',dirty);clearTimeout(autoT);if(cfg.token)autoT=setTimeout(()=>sync(true),4000)}ls.set('tempo-data',D);syncUI()}
+/* напоминания в момент начала задачи */
+let nT;function nSync(){if(!NB)return;clearTimeout(nT);nT=setTimeout(()=>{
+  const list=Object.entries(D.items||{}).filter(([,x])=>!x.del&&!x.done&&x.w!=='roma'&&x.d&&/^\d\d?:\d\d$/.test(x.tm||'')).map(([id,x])=>{
+    const[a,b]=x.tm.split(':').map(Number),q=pd(x.d);if(a<5)q.setDate(q.getDate()+1);q.setHours(a,b);
+    return{id,at:+q,title:x.t||'Задача',body:[(D.projects||{})[x.p]?.name,num(x.h)?hr(num(x.h))+' ч':''].filter(Boolean).join(' · ')}})
+    .filter(x=>x.at>Date.now()).sort((a,b)=>a.at-b.at).slice(0,60);
+  npost({t:'notify',list})},500)}
+let autoT;function persist(ch){nSync();if(ch){dirty++;ls.set('tempo-dirty',dirty);clearTimeout(autoT);if(cfg.token)autoT=setTimeout(()=>sync(true),4000)}ls.set('tempo-data',D);syncUI()}
 function syncUI(e){const b=$('#sy');b.className='sync'+(busy?' busy':e?' err':dirty?' dirty':'');
   $('#syt').textContent=busy?'Синхронизирую…':e?'Ошибка синхронизации':dirty?`Отправить изменения: ${dirty}`:lastSync?'Синхронизировано '+new Date(lastSync).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}):'Синхронизировать'}
 const b64e=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=8192)r+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(r)};
@@ -301,7 +310,7 @@ async function sync(quiet){
 }
 let view=V.includes(location.hash.slice(1))?location.hash.slice(1):'day';
 let day=T,anc=pd(T);
-$('#dt').textContent=WDL[new Date().getDay()]+', '+fm(T);
+$('#dt').textContent=WDL[pd(T).getDay()]+', '+fm(T);
 
 const isVac=d=>d>=M.vacFrom&&d<=M.vacTo;
 const of=d=>Object.entries(I).filter(([,x])=>x.d===d).sort((a,b)=>(a[1].o||0)-(b[1].o||0));
@@ -559,18 +568,25 @@ function parse(text){
   return o;
 }
 $('#qa').addEventListener('submit',e=>{
-  e.preventDefault();if(rec)stopVoice();const text=$('#qi').value.trim();if(!text)return;
+  e.preventDefault();const nv=rec==='native';if(rec)stopVoice();const text=$('#qi').value.trim();if(!text)return;vmute=nv;
   $('#qi').value='';$('#qs').textContent='Проверь, что я подставил, и сохрани.';open(null,parse(text));
 });
 
 /* голос: Whisper по ключу OpenAI, иначе встроенное распознавание */
 let rec=null,mr=null,chunks=[],srec=null;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-function micUI(){$('#mic').hidden=!(cfg.oai&&navigator.mediaDevices?.getUserMedia&&window.MediaRecorder)&&!SR}
-function stopVoice(){if(mr&&mr.state==='recording')mr.stop();if(srec)try{srec.stop()}catch(e){}}
+function micUI(){$('#mic').hidden=!NB&&!(cfg.oai&&navigator.mediaDevices?.getUserMedia&&window.MediaRecorder)&&!SR}
+let vbase='',vmute=false;window.__voice=(ev,t)=>{if(vmute){if(ev==='final'||ev==='error'){vmute=false;rec=null;$('#mic').classList.remove('on')}return}const b=$('#mic'),put=()=>{if(t)$('#qi').value=[vbase,t].filter(Boolean).join(' ')};
+  if(ev==='partial'){put();return}
+  if(ev==='busy'){$('#qs').textContent='Расшифровываю…';return}
+  rec=null;b.classList.remove('on');
+  if(ev==='final'){put();$('#qs').textContent=t?'Готово. Нажми «Добавить».':'Ничего не расслышал, попробуй ещё раз.'}
+  else $('#qs').textContent=t};
+function stopVoice(){if(rec==='native'){npost({t:'voice',on:false});return}if(mr&&mr.state==='recording')mr.stop();if(srec)try{srec.stop()}catch(e){}}
 $('#mic').addEventListener('click',async()=>{
   const b=$('#mic');
   if(rec){stopVoice();return}
+  if(NB){rec='native';vbase=$('#qi').value.trim();b.classList.add('on');$('#qs').textContent='Говори… нажми ещё раз, чтобы закончить.';npost({t:'voice',on:true,key:cfg.oai||''});return}
   if(cfg.oai&&navigator.mediaDevices?.getUserMedia&&window.MediaRecorder){
     try{
       const st=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -616,6 +632,7 @@ setInterval(()=>{if(view==='day'&&dmode==='t'&&!document.querySelector('.ov.on')
 $('#slo').addEventListener('click',async()=>{const b=$('#slo');
   if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent=dirty?`Не отправлено изменений: ${dirty}. Всё равно выйти?`:'Точно выйти? Токен и задачи сотрутся с этого устройства';return}
   for(const k of['tempo-cfg','tempo-data','tempo-dirty','tempo-last'])localStorage.removeItem(k);
+  npost({t:'logout'});
   try{for(const k of await caches.keys())await caches.delete(k)}catch(e){}
   location.replace(location.pathname)});
 $('#gear').addEventListener('click',()=>{const b=$('#slo');b.classList.remove('sure');b.textContent='Выйти с этого устройства';b.hidden=!cfg.token&&!Object.keys(D.items||{}).length});
@@ -626,10 +643,12 @@ $('#stest').addEventListener('click',async()=>{const old=cfg;cfg=readS();$('#sst
   catch(e){$('#sst').textContent='Не получилось: '+e.message}cfg=old});
 $('#sfm').addEventListener('submit',e=>{e.preventDefault();cfg=readS();ls.set('tempo-cfg',cfg);$('#sov').classList.remove('on');micUI();sync()});
 $('#sy').addEventListener('click',()=>sync());
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync(true)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;
+  if(iso(new Date(Date.now()-5*3600e3))!==T&&!document.querySelector('.ov.on')&&!$('#qi').value){location.reload();return}
+  sync(true)});
 
 /* старт */
-rebuild();render();micUI();syncUI();
+rebuild();render();micUI();syncUI();nSync();
 if(cfg.token)sync(true);else if(!Object.keys(I).length){$('#pct').textContent='Подключи GitHub';$('#ldt').textContent='Нажми шестерёнку и вставь токен.';}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#sov').classList.remove('on')});
