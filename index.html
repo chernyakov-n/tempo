@@ -164,6 +164,14 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
 .f .rw input{min-height:0;width:22px;height:22px}
 .acts{display:flex;gap:10px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
 .del{color:var(--badd);background:none;border:0;min-height:44px;font-weight:700}
+.ar{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:14px;padding:12px 14px;margin-top:8px;border-left:5px solid var(--ok)}
+.ar.rm{border-left-color:var(--bad)}.ar:not(:has(:checked)){opacity:.5}
+.ar input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:var(--okd)}
+.at{display:flex;flex-direction:column;gap:2px;font-size:14px;overflow-wrap:anywhere}.at em{font-style:normal;font-size:12px;font-weight:700;color:var(--mute)}.at strong{font-size:16px;line-height:1.3}.at>span,.at s{color:var(--mute)}.at>span b{color:var(--ink)}
+#aq{margin:0 0 6px}#ar{margin:0 0 4px}#ar:empty{display:none}
+#aw p{margin:8px 0 0;padding:10px 14px;border-radius:12px;background:var(--over);color:#3a2a12;font-size:14px;font-weight:700}
+.btn:disabled{opacity:.5}
+.lnk{background:none;border:0;padding:6px 0;color:var(--ink);font-weight:700;text-decoration:underline}
 .toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:24px;display:none;gap:12px;align-items:center;z-index:20;font-size:15px}
 .toast.on{display:flex}
 .toast button{background:none;border:0;color:var(--ok);font-weight:800;min-height:36px}
@@ -175,7 +183,7 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
   <div class="hd"><div><h1>Рабочий темп</h1><p id="dt"></p><div class="tools"><button class="sync" id="sy"><i></i><span id="syt">Синхронизировать</span></button><button class="gear" id="gear" aria-label="Настройки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div>
   <div class="ld"><b id="pct">Загружаю…</b><span id="ldt"></span><div class="meter" id="meter"><i></i><b></b></div></div></div>
   <nav class="tabs" aria-label="Вид"><button data-v="day">Сегодня</button><button data-v="week">Неделя</button><button data-v="month">Месяц</button><button data-v="projects">Проекты</button></nav>
-  <form class="qa" id="qa"><input id="qi" autocomplete="off" placeholder="Запиши задачу словами…" aria-label="Новая задача словами"><button type="button" class="mic" id="mic" hidden aria-label="Надиктовать"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="btn main">Добавить</button></form>
+  <form class="qa" id="qa"><input id="qi" autocomplete="off" placeholder="Запиши задачу словами…" aria-label="Новая задача словами"><button type="button" class="mic" id="mic" hidden aria-label="Надиктовать"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="btn main" id="qb">Добавить</button></form>
   <p class="hint" id="qs">Например: «в пятницу смета для бренда одежды, полтора часа». Проект, дату и часы подставлю сам, ты проверишь.</p>
 </header>
 <main class="wrap">
@@ -231,14 +239,19 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
   </div>
   <div class="acts"><span></span><span style="display:flex;gap:10px"><button type="button" class="btn" id="pc">Отмена</button><button class="btn main">Сохранить</button></span></div>
 </form></div>
+<div class="ov" id="aov"><form class="sheet" id="afm">
+  <div class="shh"><h2 id="ah">Что изменю</h2><button type="button" class="x" data-close aria-label="Закрыть">×</button></div>
+  <p class="note" id="aq"></p><p id="ar"></p><div id="al"></div><div id="aw"></div>
+  <div class="acts"><span></span><span style="display:flex;gap:10px"><button type="button" class="btn" id="ac">Отмена</button><button class="btn main" id="aok">Применить</button></span></div>
+</form></div>
 <div class="ov" id="sov"><form class="sheet" id="sfm">
   <div class="shh"><h2>Настройки</h2><button type="button" class="x" data-close aria-label="Закрыть">×</button></div>
   <div class="f">
     <label class="w">Токен GitHub<input id="sk" type="password" autocomplete="off" placeholder="github_pat_…"></label>
     <label>Владелец<input id="so" autocomplete="off"></label>
     <label>Репозиторий с данными<input id="sr" autocomplete="off"></label>
-    <label class="w">Ключ Whisper: Groq бесплатно или OpenAI (необязательно)<input id="sw" type="password" autocomplete="off" placeholder="gsk_… или sk-…"></label>
-    <p class="note">Бесплатный ключ: console.groq.com → API Keys. Ключи хранятся только на этом устройстве и уходят только в GitHub и в сервис распознавания. Без ключа голос распознаёт сам телефон или браузер.</p>
+    <label class="w">Ключ Groq: агент и голос (необязательно)<input id="sw" type="password" autocomplete="off" placeholder="gsk_… или sk-…"></label>
+    <p class="note">Бесплатный ключ: console.groq.com → API Keys. С ним работает агент: по твоей фразе в Groq уходят названия задач и проектов, заказчики, даты и часы, без заметок и денег. Ключи хранятся только на этом устройстве. С ключом OpenAI (sk-…) работает только голос. Без ключа голос распознаёт сам телефон или браузер.</p>
     <p class="note" id="sst"></p>
   </div>
   <div class="acts"><button type="button" class="btn" id="stest">Проверить</button><span style="display:flex;gap:10px"><button type="button" class="btn" id="sc">Закрыть</button><button class="btn main">Сохранить</button></span></div>
@@ -455,14 +468,14 @@ function render(){
   else if(view==='projects')vProj();else vCal();
 }
 
-function toast(t,fn){$('#tt').textContent=t;undo=fn;$('#tu').hidden=!fn;$('#toast').classList.add('on');clearTimeout(tm);tm=setTimeout(()=>$('#toast').classList.remove('on'),6000)}
+function toast(t,fn,ms=6000){$('#tt').textContent=t;undo=fn;$('#tu').hidden=!fn;$('#toast').classList.add('on');clearTimeout(tm);tm=setTimeout(()=>$('#toast').classList.remove('on'),ms)}
 $('#tu').addEventListener('click',()=>{if(undo)undo();undo=null;$('#toast').classList.remove('on')});
 function put(id,data){const x={...data,u:Date.now()};delete x.del;D.items[id]=x;I[id]=x;persist(true)}
 function putP(id,data){const x={...data,u:Date.now()};delete x.del;D.projects[id]=x;P[id]=x;persist(true)}
 function delItem(id){D.items[id]={del:true,u:Date.now()};delete I[id];persist(true)}
 const upd=(id,nx,msg,prev)=>{put(id,nx);render();if(msg)toast(msg,prev?()=>{put(id,prev);render()}:null)};
 const nextO=()=>Math.max(0,...Object.values(I).map(x=>x.o||0))+1;
-function newProj(name){const id='p'+Date.now().toString(36);const used=Object.values(P).map(p=>p.c);const c=PAL.find(x=>!used.includes(x))||PAL[Object.keys(P).length%PAL.length];
+function newProj(name){let id='p'+Date.now().toString(36);while(D.projects[id])id+='a';const used=Object.values(P).map(p=>p.c);const c=PAL.find(x=>!used.includes(x))||PAL[Object.keys(P).length%PAL.length];
   const p={name,client:'',money:'unpaid',c,st:'active',o:Math.max(0,...Object.values(P).map(p=>p.o||0))+1};P[id]=p;putP(id,p);return id}
 
 document.addEventListener('click',e=>{
@@ -522,7 +535,7 @@ let fsub=[];
 function fsr(){$('#fsl').innerHTML=fsub.map((z,j)=>`<li class="${z.done?'on':''}"><button type="button" class="sk${z.done?' on':''}" data-fsk="${j}" aria-label="Отметить подпункт"><span></span></button><span>${esc(z.t)}</span><button type="button" class="sx" data-fsx="${j}" aria-label="Удалить подпункт">×</button></li>`).join('')}
 $('#fsl').addEventListener('click',e=>{const k=e.target.closest('[data-fsk]'),d=e.target.closest('[data-fsx]');if(k){const j=+k.dataset.fsk;fsub[j].done=!fsub[j].done;fsr()}if(d){fsub.splice(+d.dataset.fsx,1);fsr()}});
 $('#fsi').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=$('#fsi').value.trim();if(v){fsub.push({t:v,done:false});$('#fsi').value='';fsr()}}});
-const close=()=>{$('#ov').classList.remove('on');$('#pov').classList.remove('on');cur=null;pcur=null};
+const close=()=>{$('#ov').classList.remove('on');$('#pov').classList.remove('on');$('#aov').classList.remove('on');cur=null;pcur=null;agCancel()};
 $('#add').addEventListener('click',()=>open(null,{d:view==='day'?day:T}));
 $('#fc').addEventListener('click',close);$('#pc').addEventListener('click',close);
 for(const o of ['#ov','#pov'])$(o).addEventListener('click',e=>{if(e.target===$(o))close()});
@@ -575,18 +588,145 @@ function parse(text){
 }
 $('#qa').addEventListener('submit',e=>{
   e.preventDefault();const nv=rec==='native';if(rec)stopVoice();const text=$('#qi').value.trim();if(!text)return;vmute=nv;
-  $('#qi').value='';$('#qs').textContent='Проверь, что я подставил, и сохрани.';open(null,parse(text));
+  if(agOn())agRun(text);else plain(text);
 });
+
+/* агент: фраза → Groq → список правок → подтверждение. Без ключа gsk_ работает обычный разбор */
+const AG={url:'https://api.groq.com/openai/v1/',model:'openai/gpt-oss-120b'};
+const agOn=()=>(cfg.oai||'').startsWith('gsk_');
+const AGK={work:'Работа',send:'Сдача',ops:'Операционка',shoot:'Съёмка'},AGW={me:'Я',roma:'Рома'};
+const AGS=`Ты помощник внутри планировщика задач. По фразе пользователя (часто надиктованной, с ошибками распознавания) составь список правок. Ответ только JSON по схеме.
+Правила:
+- Меняй только то, о чём просят. null, "keep" и [] значат «не трогать». Пустая строка в day, time, due значит «очистить».
+- op: create — новая задача, update — изменить существующую, delete — удалить. delete только если прямо просят удалить. «Готово», «сделал», «сдал», «закрой» — это update с done "yes".
+- ref — номер задачи из списка (t1, t2…). Для create ref = null. Ищи задачу по названию, проекту и заказчику, учитывай падежи и ошибки диктовки. Если подходят несколько и непонятно, какая нужна, не угадывай: пропусти её и спроси в reply.
+- project — номер проекта (p1, p2…). new_project — название, только если просят новый проект.
+- Даты строго YYYY-MM-DD, дни недели бери из календаря: «в пятницу» — ближайшая будущая пятница. day — день, когда работать. due — срок сдачи заказчику («срок», «дедлайн», «до 28-го»). time — начало, HH:MM.
+- hours — оценка в часах, fact — сколько ушло на самом деле («ушло 4 часа»).
+- «Раздели задачу» — уменьши hours у исходной и создай остальные части.
+- note_add дописывает заметку, subs_add добавляет подпункты, subs_done — номера выполненных подпунктов.
+- title у create — коротко и по делу, без даты и часов. У update — null, если название не меняют.
+- Если это вопрос, ops пустой, а в reply ответ по цифрам из календаря и списка.
+- reply — по-русски, на «ты», одно-два коротких предложения. Правки ещё не применены, не пиши, что они сделаны.`;
+const AGSCH=(()=>{const s={type:['string','null']},n={type:['number','null']},e=(...a)=>({type:'string',enum:a}),l=t=>({type:'array',items:{type:t}});
+  const o=p=>({type:'object',properties:p,required:Object.keys(p),additionalProperties:false});
+  return o({reply:{type:'string'},ops:{type:'array',items:o({op:e('create','update','delete'),ref:s,title:s,project:s,new_project:s,who:e('keep','me','roma'),kind:e('keep','work','send','ops','shoot'),day:s,time:s,due:s,hours:n,fact:n,done:e('keep','yes','no'),note_add:s,subs_add:l('string'),subs_done:l('integer')})}})})();
+let abusy=false,aplan=null;
+/* что видит модель: названия задач и проектов, даты, часы. Заметки и деньги не отправляются */
+function agCtx(){
+  const pr={},tr={},pi={},old=iso(add(pd(T),-3)),J=JSON.stringify;let a=0,b=0;
+  const ps=Object.entries(P).filter(([,p])=>p.st!=='done').map(([id,p])=>{const k='p'+ ++a;pr[k]=id;pi[id]=k;return J({id:k,name:p.name,...(p.client?{client:p.client}:{})})});
+  const ts=Object.entries(I).filter(([,x])=>!x.done||(x.d&&x.d>=old)).sort((x,y)=>(x[1].d||'9').localeCompare(y[1].d||'9')).map(([id,x])=>{const k='t'+ ++b;tr[k]=id;
+    const o={id:k,title:x.t,project:pi[x.p]||P[x.p]?.name,day:x.d,time:x.tm,due:x.due,hours:num(x.h),fact:x.f,kind:x.k==='work'?'':x.k,who:x.w==='roma'?'roma':'',done:x.done,subs:(x.s||[]).map((z,i)=>(i+1)+'. '+z.t+(z.done?' (готово)':''))};
+    for(const q in o)if(!o[q]||(Array.isArray(o[q])&&!o[q].length))delete o[q];return J(o)});
+  const cal=[];for(let i=0;i<30;i++){const d=iso(add(pd(T),i)),c=cap(d);cal.push(`${d} ${WD[pd(d).getDay()]}: `+(isVac(d)?'отпуск':`занято ${num(load(d))} ч, норма ${c.n}, предел ${c.m}`))}
+  const w=new Date();
+  return{pr,tr,text:`Сегодня ${T}, ${WDL[pd(T).getDay()]}, ${pad(w.getHours())}:${pad(w.getMinutes())}.${view==='day'?` Новой задаче без указанного дня ставь day ${day}.`:''}\nКалендарь:\n${cal.join('\n')}\nПроекты:\n${ps.join('\n')}\nЗадачи:\n${ts.join('\n')}`};
+}
+async function agAsk(text,c){
+  const body={model:AG.model,reasoning_effort:'medium',max_completion_tokens:3000,messages:[{role:'system',content:AGS},{role:'user',content:c.text+'\n\nФраза пользователя: '+text}]};
+  const go=async rf=>{const ab=new AbortController(),t=setTimeout(()=>ab.abort(),40000);
+    try{return await fetch(AG.url+'chat/completions',{method:'POST',signal:ab.signal,headers:{Authorization:'Bearer '+cfg.oai,'Content-Type':'application/json'},body:JSON.stringify({...body,response_format:rf})})}
+    catch(e){throw new Error(e.name==='AbortError'?'Groq долго не отвечает':'нет связи с Groq')}finally{clearTimeout(t)}};
+  let r=await go({type:'json_schema',json_schema:{name:'plan',strict:true,schema:AGSCH}});
+  if(r.status===400){body.messages[0].content=AGS+'\nСхема JSON: '+JSON.stringify(AGSCH);r=await go({type:'json_object'})}
+  if(!r.ok){const s=+r.headers.get('retry-after');throw new Error(r.status===401?'ключ Groq не подходит':r.status===403?'Groq не пускает с этого ключа или из этой сети':r.status===429?'лимит Groq исчерпан, попробуй '+(s?s<90?`через ${Math.ceil(s)} с`:`через ${Math.ceil(s/60)} мин`:'чуть позже'):r.status===413?'слишком много текста для бесплатного лимита Groq':'Groq ответил '+r.status)}
+  const j=await r.json(),h=j.choices?.[0];
+  if(h?.finish_reason==='length')throw new Error('ответ не поместился, раздели команду на две');
+  try{const o=JSON.parse(h.message.content);if(!o||typeof o!=='object')throw 0;return o}catch(e){throw new Error('Groq ответил непонятно, попробуй ещё раз')}
+}
+/* проверка ответа: берём только известные задачи и правильные значения */
+const agDate=v=>v===''?'':typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&iso(pd(v))===v?v:null;
+const agTime=v=>{if(v==='')return'';const m=typeof v==='string'&&v.match(/^(\d\d?):(\d\d)$/);return m&&+m[1]<24&&+m[2]<60?pad(+m[1])+':'+m[2]:null};
+const agNum=v=>typeof v==='number'&&isFinite(v)&&v>=0&&v<=300?Math.round(v*100)/100:null;
+const agStr=v=>typeof v==='string'&&v.trim()?v.trim().slice(0,300):null;
+const agArr=v=>Array.isArray(v)?v:[];
+function agPlan(o,c){
+  const acts=[];let lost=0;
+  for(const r of agArr(o.ops).slice(0,40)){
+    if(!r||!['create','update','delete'].includes(r.op)){lost++;continue}
+    const id=r.op==='create'?null:c.tr[r.ref];if(r.op!=='create'&&!I[id]){lost++;continue}
+    if(r.op==='delete'){acts.push({op:'delete',id,on:true});continue}
+    const x=id?I[id]:{},p={},set=(k,v)=>{if(v!==null&&v!==undefined&&v!==(x[k]??(typeof v==='number'?null:typeof v==='boolean'?false:'')))p[k]=v};
+    set('t',agStr(r.title));set('d',agDate(r.day));set('tm',agTime(r.time));set('due',agDate(r.due));set('h',agNum(r.hours));set('f',agNum(r.fact));
+    if(AGW[r.who])set('w',r.who);if(AGK[r.kind])set('k',r.kind);if(r.done==='yes')set('done',true);if(r.done==='no')set('done',false);
+    let np=agStr(r.new_project);if(np){const f=Object.entries(P).find(([,q])=>q.name.toLowerCase()===np.toLowerCase());if(f){set('p',f[0]);np=null}}else if(c.pr[r.project])set('p',c.pr[r.project]);
+    const a={op:r.op,id,p,np,note:agStr(r.note_add),sa:agArr(r.subs_add).map(agStr).filter(Boolean),sd:agArr(r.subs_done).filter(n=>x.s?.[n-1]&&!x.s[n-1].done),on:true};
+    if(r.op==='create'?!p.t:!Object.keys(p).length&&!a.np&&!a.note&&!a.sa.length&&!a.sd.length){if(r.op==='create')lost++;continue}
+    acts.push(a);
+  }
+  return{reply:agStr(o.reply)||'',acts,lost};
+}
+const agDay=d=>d?WD[pd(d).getDay()]+', '+fm(d):'без дня';
+function agRow(a,i){
+  const x=a.id?I[a.id]||{}:{},p=a.p||{},L=[],nw=a.op==='create';
+  const f=(k,n,v)=>{if(k in p)L.push(`<span>${n}: ${nw?'':`<s>${esc(v(x[k]))}</s> → `}<b>${esc(v(p[k]))}</b></span>`)},no=v=>v||'нет',ch=v=>v===''||v==null?'нет':hr(num(v))+' ч';
+  if(!nw)f('t','Название',no);
+  if(a.np)L.push(`<span>Новый проект: <b>${esc(a.np)}</b></span>`);else f('p','Проект',v=>P[v]?.name||'без проекта');
+  f('d','День',agDay);f('tm','Начало',no);f('due','Срок',v=>v?agDay(v):'нет');f('h','Оценка',ch);f('f','Ушло',ch);
+  f('w','Кто',v=>AGW[v||'me']);f('k','Тип',v=>AGK[v||'work']);if(!nw||p.done)f('done','Статус',v=>v?'сделано':'в работе');
+  if(a.note)L.push(`<span>В заметку: <b>${esc(a.note)}</b></span>`);
+  if(a.sa?.length)L.push(`<span>Подпункты: <b>${esc(a.sa.join(', '))}</b></span>`);
+  if(a.sd?.length)L.push(`<span>Готовы: <b>${esc(a.sd.map(n=>x.s?.[n-1]?.t).join(', '))}</b></span>`);
+  const pj=nw?'':P[x.p]?.name;
+  return `<label class="ar${a.op==='delete'?' rm':''}"><input type="checkbox" data-ai="${i}"${a.on?' checked':''}><span class="at"><em>${nw?'Новая':a.op==='delete'?'Удалить':'Изменить'}${pj?' · '+esc(pj):''}</em><strong>${esc(nw?p.t:x.t)}</strong>${L.join('')}</span></label>`;
+}
+/* предупредить про отпуск и перегруз по итогам отмеченных правок */
+function agWarn(){
+  const S={...I},ds=new Set();aplan.acts.forEach((a,i)=>{if(!a.on)return;const k=a.id||'new'+i;if(a.op==='delete'){delete S[k];return}const o=S[k]||{w:'me',k:'work'},n={...o,...a.p};S[k]=n;if(n.d&&!n.done&&(!a.id||n.d!==o.d||num(n.h)>num(o.h)||n.w!==o.w))ds.add(n.d)});
+  $('#aw').innerHTML=[...ds].sort().map(d=>{if(isVac(d))return`${agDay(d)} — это отпуск`;const l=Object.values(S).filter(x=>x.d===d&&mine(x)&&!x.done).reduce((s,x)=>s+num(x.h),0),c=cap(d);return l>c.m?`${agDay(d)}: выйдет ${hr(l)} ч, предел ${hr(c.m)} ч`:''}).filter(Boolean).map(t=>`<p>${esc(t)}</p>`).join('');
+  const n=aplan.acts.filter(a=>a.on).length;$('#aok').textContent='Применить'+(n>1?': '+n:'');$('#aok').disabled=!n;
+}
+function agShow(text,pl){
+  aplan={...pl,text};const n=pl.acts.length;
+  $('#ah').textContent=n?'Что изменю':'Ответ';$('#aq').textContent='«'+text+'»';
+  $('#ar').textContent=[pl.reply,pl.lost?'Часть команды не понял, проверь список.':''].filter(Boolean).join(' ')||(n?'':'Не понял, что поменять. Скажи иначе.');
+  $('#al').innerHTML=pl.acts.map(agRow).join('');$('#aok').hidden=!n;$('#ac').textContent=n?'Отмена':'Закрыть';agWarn();show('#aov');
+}
+function agApply(){
+  if(!aplan)return;const acts=aplan.acts.filter(a=>a.on),back=[],np={};let n=0;
+  const prev=(id)=>{const x={...I[id]};back.push(()=>{const now=I[id]||{},r={...x};for(const k in now)if(!(k in r))r[k]=Array.isArray(now[k])?[]:typeof now[k]==='boolean'?false:'';put(id,r)})};
+  acts.forEach((a,i)=>{
+    if(a.id&&!I[a.id])return;
+    if(a.op==='delete'){prev(a.id);delItem(a.id);n++;return}
+    const p={...a.p};
+    if(a.np){const k=a.np.toLowerCase();if(!np[k]){const id=np[k]=newProj(a.np);back.push(()=>{D.projects[id]={del:true,u:Date.now()};delete P[id];persist(true)})}p.p=np[k]}
+    const o=a.id?I[a.id]:{t:'',p:'',w:'me',k:'work',d:'',tm:'',due:'',h:0,f:'',ask:false,done:false,n:'',s:[],o:nextO()},id=a.id||'i'+Date.now().toString(36)+i;
+    if(a.id)prev(id);else back.push(()=>delItem(id));
+    const x={...o,...p};if(a.note)x.n=[o.n,a.note].filter(Boolean).join('\n');
+    if(a.sa.length||a.sd.length)x.s=[...(o.s||[]).map((z,j)=>a.sd.includes(j+1)?{...z,done:true}:z),...a.sa.map(t=>({t,done:false}))];
+    put(id,x);n++;
+  });
+  aplan=null;close();render();$('#qs').textContent=qhint();
+  toast(n===1?'Готово, 1 правка':'Готово, правок: '+n,()=>{back.reverse().forEach(f=>f());render()},12000);
+}
+$('#al').addEventListener('change',e=>{const i=e.target.dataset.ai;if(i===undefined||!aplan)return;aplan.acts[i].on=e.target.checked;agWarn()});
+$('#afm').addEventListener('submit',e=>{e.preventDefault();agApply()});
+/* отменил — фраза возвращается в поле, чтобы поправить */
+function agCancel(){if(!aplan)return;if(aplan.acts.length&&!$('#qi').value)$('#qi').value=aplan.text;aplan=null;$('#qs').textContent=qhint()}
+$('#ac').addEventListener('click',()=>close());
+$('#aov').addEventListener('click',e=>{if(e.target===$('#aov'))close()});
+const QH=$('#qs').textContent,qhint=()=>agOn()?'Скажи, что поменять: «перенеси смету на пятницу, монтаж отметь готовым». Покажу правки, ты подтвердишь.':QH;
+function agUI(){$('#qb').textContent=agOn()?'Отправить':'Добавить';$('#qi').placeholder=agOn()?'Что поменять?':'Запиши задачу словами…';$('#qs').textContent=qhint()}
+const plain=t=>{$('#qi').value='';$('#qs').textContent='Проверь, что я подставил, и сохрани.';open(null,parse(t))};
+$('#qs').addEventListener('click',e=>{if(e.target.closest('[data-plain]')&&$('#qi').value.trim())plain($('#qi').value.trim())});
+async function agRun(text){
+  if(abusy)return;abusy=true;$('#qb').disabled=$('#qi').readOnly=true;$('#qs').textContent='Думаю…';
+  try{const c=agCtx(),o=await agAsk(text,c),pl=agPlan(o,c);$('#qi').value='';$('#qi').blur();$('#qs').textContent=qhint();agShow(text,pl)}
+  catch(e){$('#qs').innerHTML='Не получилось: '+esc(e.message)+'. <button type="button" class="lnk" data-plain>Записать как новую задачу</button>'}
+  abusy=false;$('#qb').disabled=$('#qi').readOnly=false;
+}
+
 
 /* голос: Whisper по ключу OpenAI, иначе встроенное распознавание */
 let rec=null,mr=null,chunks=[],srec=null;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-function micUI(){$('#mic').hidden=!NB&&!(cfg.oai&&navigator.mediaDevices?.getUserMedia&&window.MediaRecorder)&&!SR}
+function micUI(){agUI();$('#mic').hidden=!NB&&!(cfg.oai&&navigator.mediaDevices?.getUserMedia&&window.MediaRecorder)&&!SR}
 let vbase='',vmute=false;window.__voice=(ev,t)=>{if(vmute){if(ev==='final'||ev==='error'){vmute=false;rec=null;$('#mic').classList.remove('on')}return}const b=$('#mic'),put=()=>{if(t)$('#qi').value=[vbase,t].filter(Boolean).join(' ')};
   if(ev==='partial'){put();return}
   if(ev==='busy'){$('#qs').textContent='Расшифровываю…';return}
   rec=null;b.classList.remove('on');
-  if(ev==='final'){put();$('#qs').textContent=t?'Готово. Нажми «Добавить».':'Ничего не расслышал, попробуй ещё раз.'}
+  if(ev==='final'){put();$('#qs').textContent=t?'Готово. Нажми «'+$('#qb').textContent+'».':'Ничего не расслышал, попробуй ещё раз.'}
   else $('#qs').textContent=t};
 function stopVoice(){if(rec==='native'){npost({t:'voice',on:false});return}if(mr&&mr.state==='recording')mr.stop();if(srec)try{srec.stop()}catch(e){}}
 $('#mic').addEventListener('click',async()=>{
@@ -607,7 +747,7 @@ $('#mic').addEventListener('click',async()=>{
           const r=await fetch(groq?'https://api.groq.com/openai/v1/audio/transcriptions':'https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+cfg.oai},body:fd});
           if(!r.ok)throw new Error(r.status===401?'ключ Whisper не подходит':r.status===429?'лимит Groq на сейчас исчерпан, попробуй через минуту':'Whisper ответил '+r.status);
           const j=await r.json();const t=(j.text||'').trim();
-          $('#qi').value=($('#qi').value?$('#qi').value+' ':'')+t;$('#qs').textContent=t?'Готово. Нажми «Добавить».':'Ничего не расслышал, попробуй ещё раз.';
+          $('#qi').value=($('#qi').value?$('#qi').value+' ':'')+t;$('#qs').textContent=t?'Готово. Нажми «'+$('#qb').textContent+'».':'Ничего не расслышал, попробуй ещё раз.';
         }catch(err){$('#qs').textContent='Не получилось: '+err.message}
       };
       mr.start();
@@ -618,7 +758,7 @@ $('#mic').addEventListener('click',async()=>{
     srec=new SR();srec.lang='ru-RU';srec.interimResults=true;srec.continuous=true;
     const base=$('#qi').value;let fin='';
     srec.onresult=ev=>{let tmp='';for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal)fin+=r[0].transcript;else tmp+=r[0].transcript}$('#qi').value=[base,fin+tmp].filter(Boolean).join(' ')};
-    srec.onend=()=>{rec=null;srec=null;b.classList.remove('on');$('#qs').textContent='Готово. Нажми «Добавить».'};
+    srec.onend=()=>{rec=null;srec=null;b.classList.remove('on');$('#qs').textContent='Готово. Нажми «'+$('#qb').textContent+'».'};
     srec.onerror=ev=>{$('#qs').textContent=ev.error==='not-allowed'?'Микрофон не разрешён.':'Распознавание остановилось: '+ev.error};
     try{srec.start();rec='sr';b.classList.add('on');$('#qs').textContent='Слушаю… нажми ещё раз, чтобы закончить.'}catch(e){rec=null}
   }
@@ -646,7 +786,9 @@ $('#sov').addEventListener('click',e=>{if(e.target===$('#sov'))$('#sov').classLi
 const readS=()=>({...cfg,token:$('#sk').value.trim(),owner:$('#so').value.trim()||'chernyakov-n',repo:$('#sr').value.trim()||'tempo-data',oai:$('#sw').value.trim()});
 $('#stest').addEventListener('click',async()=>{const old=cfg;cfg=readS();$('#sst').textContent='Проверяю…';
   try{const r=await gh('GET');const d=JSON.parse(b64d(r.content));$('#sst').textContent=`GitHub на связи: ${Object.values(d.items||{}).filter(x=>!x.del).length} задач, ${Object.values(d.projects||{}).filter(x=>!x.del).length} проектов.`}
-  catch(e){$('#sst').textContent='Не получилось: '+e.message}cfg=old});
+  catch(e){$('#sst').textContent='GitHub: '+e.message+'.'}
+  if(agOn()){let t;try{const r=await fetch(AG.url+'models',{headers:{Authorization:'Bearer '+cfg.oai}});t=r.ok?((await r.json()).data||[]).some(m=>m.id===AG.model)?'Groq на связи, агент готов.':'Ключ Groq подходит, но нужной модели нет.':r.status===401?'Ключ Groq не подходит.':'Groq ответил '+r.status+'.'}catch(e){t='Нет связи с Groq.'}$('#sst').textContent+=' '+t}
+  cfg=old});
 $('#sfm').addEventListener('submit',e=>{e.preventDefault();cfg=readS();ls.set('tempo-cfg',cfg);$('#sov').classList.remove('on');micUI();sync()});
 $('#sy').addEventListener('click',()=>sync());
 /* наступила полночь — перезагрузиться на новый день, если ничего не набирают */
