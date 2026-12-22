@@ -124,8 +124,11 @@ main.wrap{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 .box{background:var(--card);border-radius:16px;padding:12px 16px}
 .box h3{font-size:18px;margin-bottom:4px}
 .fab{position:fixed;right:max(clamp(20px,5vw,64px),calc((100vw - 1400px)/2 + 64px));bottom:calc(40px + env(safe-area-inset-bottom));z-index:5;box-shadow:0 6px 20px #0003}
-.ov{position:fixed;inset:0;background:#0007;display:none;z-index:10;align-items:end;justify-content:center}
-.ov.on{display:flex}
+.ov{position:fixed;inset:0;background:#0007;display:flex;visibility:hidden;opacity:0;pointer-events:none;z-index:10;align-items:end;justify-content:center;transition:opacity .22s,visibility 0s .28s}
+.ov.on{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .22s,visibility 0s}
+.ov .sheet{transform:translateY(100%);transition:transform .28s cubic-bezier(.32,.72,0,1)}
+.ov.on .sheet{transform:none}
+@media(prefers-reduced-motion:reduce){.ov,.ov.on,.ov .sheet{transition:none}}
 .sheet{background:var(--bg);width:min(560px,100%);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:22px 22px 0 0;padding:20px;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 .ov{overscroll-behavior:contain}
 html.lock body{position:fixed;left:0;right:0;overflow:hidden}
@@ -180,7 +183,7 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
     <p class="hint" id="dl"></p><div class="lb" id="dlb"><i></i><b></b></div>
     <div class="seg" id="dmode"><button data-dm="t">По часам</button><button data-dm="l">Списком</button></div>
     <div id="dlist"></div>
-    <button class="btn" data-new>+ Задача на этот день</button>
+    
   </section>
   <section id="v-cal">
     <div class="cbar"><h2 id="ct"></h2><button class="nb" id="cp" aria-label="Назад">←</button><button class="nb" id="ctd">Сегодня</button><button class="nb" id="cn" aria-label="Вперёд">→</button></div>
@@ -366,7 +369,7 @@ function timeline(bl){
   if(day===T){const d=new Date();const m=d.getHours()*60+d.getMinutes();if(m>=st&&m<=en)o+=`<div class="tnow" style="top:${(m-st)/60*HH}px"></div>`}
   return `<div class="tl" style="height:${(en-st)/60*HH+10}px">${o}</div>`;
 }
-let dmode=ls.get('tempo-dmode')||'t',tlScroll=true;
+let dmode=ls.get('tempo-dmode')||'t';
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 function vDay(){
   const dt=pd(day),c=cap(day),l=load(day),its=of(day);
@@ -387,7 +390,6 @@ function vDay(){
     if(ro.length)h+='<p class="grp">У Ромы</p>'+ro.map(([i,x])=>card(i,x)).join('');
     if(und.length)h+='<p class="grp">Сделано</p>'+und.map(([i,x])=>card(i,x)).join('');
     $('#dlist').innerHTML=h;
-    if(tlScroll&&(timed.length||day===T)&&!document.querySelector('.ov.on')){tlScroll=false;const go=()=>{const tg=document.querySelector('#dlist .tnow')||document.querySelector('#dlist .blk:not(.done)')||document.querySelector('#dlist .blk');if(tg)scrollTo({top:Math.max(0,tg.getBoundingClientRect().top+scrollY-innerHeight*0.3)})};if(document.readyState==='complete')setTimeout(go,80);else addEventListener('load',()=>setTimeout(go,120),{once:true})}
     return;
   }
   let h=sh.map(([i,x])=>`<div class="shoot" data-id="${esc(i)}" data-ed>Съёмка: ${esc(x.t)}</div>`).join('');
@@ -464,7 +466,6 @@ function newProj(name){const id='p'+Date.now().toString(36);const used=Object.va
 document.addEventListener('click',e=>{
   const t=e.target;
   const v=t.closest('[data-v]');if(v){location.hash=v.dataset.v;return}
-  if(t.closest('[data-new]')){open(null,{d:view==='day'?day:T});return}
   const pa=t.closest('[data-padd]');if(pa){open(null,{p:pa.dataset.padd,d:''});return}
   const pe=t.closest('[data-pedit]');if(pe){openP(pe.dataset.pedit);return}
   const it=t.closest('[data-id]');
@@ -485,10 +486,10 @@ document.addEventListener('submit',e=>{
   document.querySelector(`#dlist [data-id="${CSS.escape(id)}"] .sadd input`)?.focus();
 });
 document.addEventListener('focusout',e=>{if(e.target.closest?.('#dlist .sadd')&&pend){setTimeout(()=>{if(!document.activeElement?.closest('#dlist .sadd')){pend=false;vDay()}},0)}});
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(V.includes(h)){view=h;tlScroll=true;scrollTo(0,0);render()}});
-$('#dp').addEventListener('click',()=>{tlScroll=true;day=iso(add(pd(day),-1));render()});
-$('#dn').addEventListener('click',()=>{tlScroll=true;day=iso(add(pd(day),1));render()});
-$('#dtd').addEventListener('click',()=>{tlScroll=true;day=T;render()});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(V.includes(h)){view=h;render()}});
+$('#dp').addEventListener('click',()=>{day=iso(add(pd(day),-1));render()});
+$('#dn').addEventListener('click',()=>{day=iso(add(pd(day),1));render()});
+$('#dtd').addEventListener('click',()=>{day=T;render()});
 const mv=n=>{anc=view==='week'?add(anc,7*n):new Date(anc.getFullYear(),anc.getMonth()+n,1);render()};
 $('#cp').addEventListener('click',()=>mv(-1));$('#cn').addEventListener('click',()=>mv(1));
 $('#ctd').addEventListener('click',()=>{anc=pd(T);render()});
@@ -502,6 +503,9 @@ document.addEventListener('drop',e=>{const c=e.target.closest?.('[data-day]');if
 function fillP(sel){$('#fp').innerHTML='<option value="__new">+ Новый проект…</option>'+Object.entries(P).filter(([,p])=>p.st!=='done').sort((a,b)=>(a[1].o||0)-(b[1].o||0)).map(([i,p])=>`<option value="${esc(i)}">${esc(p.name)}</option>`).join('');$('#fp').value=sel&&P[sel]?sel:'__new';$('#fpnw').hidden=$('#fp').value!=='__new'}
 $('#fp').addEventListener('change',()=>{$('#fpnw').hidden=$('#fp').value!=='__new';if(!$('#fpnw').hidden)$('#fpn').focus()});
 $('#fk').addEventListener('change',()=>{$('#fcapw').hidden=$('#fk').value!=='shoot'});
+/* на телефоне клавиатура сама не выскакивает, чтобы не толкать окно, пока оно выезжает */
+const focusPC=s=>{if(matchMedia('(hover:hover) and (pointer:fine)').matches)$(s).focus({preventScroll:true})};
+function show(s){$(s+' .sheet').scrollTop=0;lockSync(true);$(s).classList.add('on')}
 function open(id,pre={}){
   cur=id;const x=id?I[id]:{w:'me',k:'work',d:T,...pre};
   $('#fh').textContent=id?'Задача':'Новая задача';
@@ -510,7 +514,7 @@ function open(id,pre={}){
   $('#fh1').value=x.h||'';$('#ff').value=x.f??'';$('#fk').value=x.k||'work';$('#fcap').value=x.cap??'';$('#fcapw').hidden=(x.k||'work')!=='shoot';
   $('#fa').checked=!!x.ask;$('#fdn').checked=!!x.done;$('#fn').value=x.n||'';
   $('#fx').hidden=!id;$('#fx').textContent='Удалить';
-  $('#ov').classList.add('on');if(!id)$('#ft').focus();
+  show('#ov');if(!id)focusPC('#ft');
 }
 let fsub=[];
 function fsr(){$('#fsl').innerHTML=fsub.map((z,j)=>`<li class="${z.done?'on':''}"><button type="button" class="sk${z.done?' on':''}" data-fsk="${j}" aria-label="Отметить подпункт"><span></span></button><span>${esc(z.t)}</span><button type="button" class="sx" data-fsx="${j}" aria-label="Удалить подпункт">×</button></li>`).join('')}
@@ -539,7 +543,7 @@ $('#fx').addEventListener('click',async()=>{
   toast('Удалено: '+prev.t,()=>{put(id,prev);render()});
 });
 function openP(id){pcur=id;const p=id?P[id]:{st:'active',money:'unpaid'};$('#ph').textContent=id?'Проект':'Новый проект';
-  $('#pn').value=p.name||'';$('#pcl').value=p.client||'';$('#pst').value=p.st||'active';$('#pm').value=p.money||'unpaid';$('#pno').value=p.note||'';$('#pov').classList.add('on');$('#pn').focus()}
+  $('#pn').value=p.name||'';$('#pcl').value=p.client||'';$('#pst').value=p.st||'active';$('#pm').value=p.money||'unpaid';$('#pno').value=p.note||'';show('#pov');focusPC('#pn')}
 $('#np').addEventListener('click',()=>openP(null));
 $('#pfm').addEventListener('submit',e=>{e.preventDefault();const n=$('#pn').value.trim();if(!n)return;
   let id=pcur;if(!id)id=newProj(n);
@@ -619,15 +623,15 @@ $('#mic').addEventListener('click',async()=>{
 });
 
 /* настройки */
-function openS(){$('#sk').value=cfg.token;$('#so').value=cfg.owner;$('#sr').value=cfg.repo;$('#sw').value=cfg.oai;$('#sst').textContent='';$('#sov').classList.add('on')}
+function openS(){$('#sk').value=cfg.token;$('#so').value=cfg.owner;$('#sr').value=cfg.repo;$('#sw').value=cfg.oai;$('#sst').textContent='';show('#sov')}
 $('#gear').addEventListener('click',openS);
 $('#sc').addEventListener('click',()=>$('#sov').classList.remove('on'));
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]')){close();$('#sov').classList.remove('on')}});
-let lockY=0;const lockSync=()=>{const on=!!document.querySelector('.ov.on'),H=document.documentElement;
+let lockY=0;const lockSync=f=>{const on=f===true||!!document.querySelector('.ov.on'),H=document.documentElement;
   if(on&&!H.classList.contains('lock')){lockY=scrollY;document.body.style.top=-lockY+'px';H.classList.add('lock')}
   else if(!on&&H.classList.contains('lock')){H.classList.remove('lock');document.body.style.top='';scrollTo(0,lockY)}};
-const mo=new MutationObserver(lockSync);document.querySelectorAll('.ov').forEach(o=>mo.observe(o,{attributes:true,attributeFilter:['class']}));
-$('#dmode').addEventListener('click',e=>{const b=e.target.closest('[data-dm]');if(!b)return;dmode=b.dataset.dm;ls.set('tempo-dmode',dmode);tlScroll=true;vDay()});
+const mo=new MutationObserver(()=>lockSync());document.querySelectorAll('.ov').forEach(o=>mo.observe(o,{attributes:true,attributeFilter:['class']}));
+$('#dmode').addEventListener('click',e=>{const b=e.target.closest('[data-dm]');if(!b)return;dmode=b.dataset.dm;ls.set('tempo-dmode',dmode);vDay()});
 setInterval(()=>{if(view==='day'&&dmode==='t'&&!document.querySelector('.ov.on'))vDay()},60000);
 $('#slo').addEventListener('click',async()=>{const b=$('#slo');
   if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent=dirty?`Не отправлено изменений: ${dirty}. Всё равно выйти?`:'Точно выйти? Токен и задачи сотрутся с этого устройства';return}
