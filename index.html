@@ -183,6 +183,11 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
 #mfm .f{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 #mseg{display:flex}#mseg button{flex:1;padding:0 6px;font-size:15px}
 .merr{color:var(--badd);font-weight:700;font-size:14px;margin:12px 0 0}.merr:empty{display:none}
+.pc,.mini[data-pid]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.ph h3{padding-top:8px;overflow-wrap:anywhere}.x.dt{border:0;background:none;margin:-4px -8px 0 0}
+#parch{margin-top:16px}#parch .mini{min-height:44px;align-items:center}
+.mi{display:flex;flex-direction:column;gap:2px;width:100%;min-height:52px;justify-content:center;text-align:start;background:var(--card);border:0;border-radius:14px;padding:10px 16px;margin-top:8px}
+.mi small{color:var(--mute);font-size:13px;line-height:1.35}.mi.rd b{color:var(--badd)}.mi.sure{background:var(--bad)}.mi.sure b,.mi.sure small{color:#3a1616}
 .toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:24px;display:none;gap:12px;align-items:center;z-index:20;font-size:15px}
 .toast.on{display:flex}
 .toast button{background:none;border:0;color:var(--ok);font-weight:800;min-height:36px}
@@ -211,7 +216,7 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
   </section>
   <section id="v-projects">
     <div class="cbar"><h2>Проекты</h2><button class="btn" id="np">+ Проект</button></div>
-    <div id="projs"></div>
+    <div id="projs"></div><div id="parch"></div>
     <div class="cols"><div class="box" id="ask"></div><div class="box" id="roma"></div><div class="box" id="later"></div></div>
   </section>
   <section id="v-money">
@@ -248,7 +253,7 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
   <div class="f">
     <label class="w">Название<input id="pn" required></label>
     <label>Заказчик<input id="pcl"></label>
-    <label>Статус<select id="pst"><option value="active">В работе</option><option value="lead">Будущий</option><option value="done">Завершён</option></select></label>
+    <label>Статус<select id="pst"><option value="active">В работе</option><option value="lead">Будущий</option><option value="done">Завершён, ждёт оплаты</option></select></label>
     <label>Оплата<select id="pm"><option value="unpaid">Не оплачено</option><option value="half">Предоплата</option><option value="paid">Оплачено</option><option value="none">Без оплаты</option></select></label>
     <label class="w">Заметка<textarea id="pno" rows="2"></textarea></label>
   </div>
@@ -269,6 +274,10 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
   <p class="merr" id="merr" role="alert"></p>
   <div class="acts"><button type="button" class="del" id="mx">Удалить</button><span style="display:flex;gap:10px"><button type="button" class="btn" id="mc2">Отмена</button><button class="btn main">Сохранить</button></span></div>
 </form></div>
+<div class="ov" id="pmv"><div class="sheet" role="dialog" aria-labelledby="pmh">
+  <div class="shh"><h2 id="pmh">Проект</h2><button type="button" class="x" data-close aria-label="Закрыть">×</button></div>
+  <div id="pml"></div>
+</div></div>
 <div class="ov" id="aov"><form class="sheet" id="afm">
   <div class="shh"><h2 id="ah">Что изменю</h2><button type="button" class="x" data-close aria-label="Закрыть">×</button></div>
   <p class="note" id="aq"></p><p id="ar"></p><div id="al"></div><div id="aw"></div>
@@ -316,10 +325,10 @@ const ls={get:k=>{if(NB&&k==='tempo-cfg')return window.__tempoCfg||null;try{retu
 let cfg={owner:'chernyakov-n',repo:'tempo-data',path:'data.json',token:'',oai:'',...(ls.get('tempo-cfg')||{})};
 let D=ls.get('tempo-data')||{v:1,meta:{},projects:{},items:{}};
 let dirty=ls.get('tempo-dirty')||0,lastSync=ls.get('tempo-last')||0,busy=false;
-function rebuild(){P={};I={};B={};for(const[k,x]of Object.entries(D.debts||{}))if(!x.del)B[k]=x;for(const[k,x]of Object.entries(D.projects||{}))if(!x.del)P[k]=x;for(const[k,x]of Object.entries(D.items||{}))if(!x.del)I[k]=x;M={...M,...(D.meta||{})}}
+function rebuild(){P={};I={};B={};for(const[k,x]of Object.entries(D.debts||{}))if(!x.del)B[k]=x;for(const[k,x]of Object.entries(D.projects||{}))if(!x.del)P[k]=x;for(const[k,x]of Object.entries(D.items||{}))if(!x.del&&(x.done||!closed(P[x.p])))I[k]=x;M={...M,...(D.meta||{})}}
 /* напоминания в момент начала задачи */
 let nT;function nSync(){if(!NB)return;clearTimeout(nT);nT=setTimeout(()=>{
-  const list=Object.entries(D.items||{}).filter(([,x])=>!x.del&&!x.done&&x.w!=='roma'&&x.d&&/^\d\d?:\d\d$/.test(x.tm||'')).map(([id,x])=>{
+  const list=Object.entries(D.items||{}).filter(([,x])=>!x.del&&!x.done&&!closed((D.projects||{})[x.p])&&x.w!=='roma'&&x.d&&/^\d\d?:\d\d$/.test(x.tm||'')).map(([id,x])=>{
     const[a,b]=x.tm.split(':').map(Number),q=pd(x.d);q.setHours(a,b);
     return{id,at:+q,title:x.t||'Задача',body:[(D.projects||{})[x.p]?.name,num(x.h)?hr(num(x.h))+' ч':''].filter(Boolean).join(' · ')}})
     .concat(Object.entries(D.debts||{}).filter(([,x])=>!x.del&&!x.done&&x.due).map(([id,x])=>{const q=pd(x.due);q.setHours(10);const s=mny(rest(x),x.cur);
@@ -355,7 +364,7 @@ async function sync(quiet){
       }
       D=next;dirty=0;ls.set('tempo-dirty',0);lastSync=Date.now();ls.set('tempo-last',lastSync);break;
     }
-    busy=false;persist(false);rebuild();render();if(!quiet)toast('Синхронизировано');
+    busy=false;persist(false);rebuild();sweep();render();if(!quiet)toast('Синхронизировано');
   }catch(e){busy=false;syncUI(true);toast('Не получилось: '+e.message)}
 }
 let view=V.includes(location.hash.slice(1))?location.hash.slice(1):'day';
@@ -474,7 +483,7 @@ function vCal(){
   }
 }
 function vProj(){
-  const grp={active:'В работе',lead:'Будущие',done:'Завершённые'};
+  const grp={active:'В работе',done:'Ждут оплаты',lead:'Будущие'};
   $('#projs').innerHTML=Object.keys(grp).map(g=>{
     const ps=Object.entries(P).filter(([,p])=>(p.st||'active')===g).sort((a,b)=>(a[1].o||0)-(b[1].o||0));
     if(!ps.length)return '';
@@ -483,9 +492,11 @@ function vProj(){
       const dd=its.filter(([,x])=>x.done).length;
       const nx=its.find(([,x])=>!x.done);
       const mo={paid:['оплачено','ok'],half:['предоплата','or'],unpaid:['не оплачено','red'],none:['без оплаты','']}[p.money]||['—',''];
-      return `<div class="pc" style="--c:${esc(p.c)}"><h3>${esc(p.name)}</h3>${p.client?`<p>${esc(p.client)}</p>`:''}<div class="pb"><i style="width:${its.length?dd/its.length*100:0}%"></i></div><span class="meta">${dd} из ${its.length} готово <span class="tag ${mo[1]}">${mo[0]}</span></span>${nx?`<p>Дальше: ${esc(nx[1].t)}${nx[1].d||nx[1].due?' · '+esc(fm(nx[1].d||nx[1].due)):''}</p>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}<details><summary>Задачи</summary>${mini(its)}</details><div class="row"><button class="btn" data-padd="${esc(pid)}">+ Задача</button><button class="btn" data-pedit="${esc(pid)}">Изменить</button></div></div>`;
+      return `<div class="pc" data-pid="${esc(pid)}" style="--c:${esc(p.c)}"><div class="ph"><h3>${esc(p.name)}</h3><button class="x dt" data-pm="${esc(pid)}" aria-label="Действия: ${esc(p.name)}">⋯</button></div>${p.client?`<p>${esc(p.client)}</p>`:''}<div class="pb"><i style="width:${its.length?dd/its.length*100:0}%"></i></div><span class="meta">${dd} из ${its.length} готово <span class="tag ${mo[1]}">${mo[0]}</span></span>${nx?`<p>Дальше: ${esc(nx[1].t)}${nx[1].d||nx[1].due?' · '+esc(fm(nx[1].d||nx[1].due)):''}</p>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}<details><summary>Задачи</summary>${mini(its)}</details><div class="row"><button class="btn" data-padd="${esc(pid)}">+ Задача</button></div></div>`;
     }).join('')+'</div>';
   }).join('')||'<p class="empty">Проектов пока нет.</p>';
+  const ar=Object.entries(P).filter(([,p])=>p.st==='arch').sort((a,b)=>left(a[1])-left(b[1])),ao=$('#parch details')?.open;
+  $('#parch').innerHTML=ar.length?`<details class="md"${ao?' open':''}><summary>Архив: ${ar.length}</summary>${ar.map(([i,p])=>`<button class="mini" data-pid="${esc(i)}" data-pm="${esc(i)}"><span>${esc(p.name)}</span><small>удалится через ${days(left(p))}</small></button>`).join('')}</details>`:'';
   const ask=Object.entries(I).filter(([,x])=>!x.done&&(x.ask||!x.d));
   $('#ask').innerHTML='<h3>Нужно решение</h3>'+mini(ask);
   $('#roma').innerHTML='<h3>На Роме</h3>'+mini(Object.entries(I).filter(([,x])=>x.w==='roma'&&!x.done).sort((a,b)=>(a[1].d||'').localeCompare(b[1].d||'')));
@@ -508,7 +519,8 @@ $('#tu').addEventListener('click',()=>{if(undo)undo();undo=null;$('#toast').clas
 function put(id,data){const x={...data,u:Date.now()};delete x.del;D.items[id]=x;I[id]=x;persist(true)}
 function putP(id,data){const x={...data,u:Date.now()};delete x.del;D.projects[id]=x;P[id]=x;persist(true)}
 function delItem(id){D.items[id]={del:true,u:Date.now()};delete I[id];persist(true)}
-const upd=(id,nx,msg,prev)=>{put(id,nx);render();if(msg)toast(msg,prev?()=>{put(id,prev);render()}:null)};
+const upd=(id,nx,msg,prev)=>{const was=I[id];put(id,nx);const tr=track(nx.p,nx.done&&!was?.done);render();
+  if(msg||tr)toast([msg,tr?.msg].filter(Boolean).join('. '),prev||tr?()=>{tr?.back();if(prev)put(id,prev);rebuild();render()}:null)};
 const nextO=()=>Math.max(0,...Object.values(I).map(x=>x.o||0))+1;
 function newProj(name){let id='p'+Date.now().toString(36);while(D.projects[id])id+='a';const used=Object.values(P).map(p=>p.c);const c=PAL.find(x=>!used.includes(x))||PAL[Object.keys(P).length%PAL.length];
   const p={name,client:'',money:'unpaid',c,st:'active',o:Math.max(0,...Object.values(P).map(p=>p.o||0))+1};P[id]=p;putP(id,p);return id}
@@ -517,7 +529,6 @@ document.addEventListener('click',e=>{
   const t=e.target;
   const v=t.closest('[data-v]');if(v){const n=v.dataset.v,back=view==='day'&&from===n;if(n==='day')day=T;from=null;if(n===view)render();else go(n);if(back)scrollTo(0,calY);return}
   const pa=t.closest('[data-padd]');if(pa){open(null,{p:pa.dataset.padd,d:''});return}
-  const pe=t.closest('[data-pedit]');if(pe){openP(pe.dataset.pedit);return}
   const it=t.closest('[data-id]');
   if(it){const id=it.dataset.id,x=I[id];if(!x)return;
     const sc=t.closest('[data-sck]'),sx=t.closest('[data-sx]');
@@ -550,7 +561,7 @@ document.addEventListener('drop',e=>{const c=e.target.closest?.('[data-day]');if
   const id=e.dataTransfer.getData('text/plain'),x=I[id],d=c.dataset.day;if(!x||x.d===d){render();return}
   upd(id,{...x,d},'Перенесено на '+fm(d),{...x})});
 
-function fillP(sel){$('#fp').innerHTML='<option value="__new">+ Новый проект…</option>'+Object.entries(P).filter(([,p])=>p.st!=='done').sort((a,b)=>(a[1].o||0)-(b[1].o||0)).map(([i,p])=>`<option value="${esc(i)}">${esc(p.name)}</option>`).join('');$('#fp').value=sel&&P[sel]?sel:'__new';$('#fpnw').hidden=$('#fp').value!=='__new'}
+function fillP(sel){$('#fp').innerHTML='<option value="__new">+ Новый проект…</option>'+Object.entries(P).filter(([i,p])=>p.st!=='arch'||i===sel).sort((a,b)=>(a[1].o||0)-(b[1].o||0)).map(([i,p])=>`<option value="${esc(i)}">${esc(p.name)}</option>`).join('');$('#fp').value=sel&&P[sel]?sel:'__new';$('#fpnw').hidden=$('#fp').value!=='__new'}
 $('#fp').addEventListener('change',()=>{$('#fpnw').hidden=$('#fp').value!=='__new';if(!$('#fpnw').hidden)$('#fpn').focus()});
 $('#fk').addEventListener('change',()=>{$('#fcapw').hidden=$('#fk').value!=='shoot'});
 /* на телефоне клавиатура сама не выскакивает, чтобы не толкать окно, пока оно выезжает */
@@ -570,7 +581,7 @@ let fsub=[];
 function fsr(){$('#fsl').innerHTML=fsub.map((z,j)=>`<li class="${z.done?'on':''}"><button type="button" class="sk${z.done?' on':''}" data-fsk="${j}" aria-label="Отметить подпункт"><span></span></button><span>${esc(z.t)}</span><button type="button" class="sx" data-fsx="${j}" aria-label="Удалить подпункт">×</button></li>`).join('')}
 $('#fsl').addEventListener('click',e=>{const k=e.target.closest('[data-fsk]'),d=e.target.closest('[data-fsx]');if(k){const j=+k.dataset.fsk;fsub[j].done=!fsub[j].done;fsr()}if(d){fsub.splice(+d.dataset.fsx,1);fsr()}});
 $('#fsi').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=$('#fsi').value.trim();if(v){fsub.push({t:v,done:false});$('#fsi').value='';fsr()}}});
-const close=()=>{$('#ov').classList.remove('on');$('#pov').classList.remove('on');$('#aov').classList.remove('on');$('#mov').classList.remove('on');cur=null;mcur=null;pcur=null;agCancel()};
+const close=()=>{$('#ov').classList.remove('on');$('#pov').classList.remove('on');$('#aov').classList.remove('on');$('#mov').classList.remove('on');$('#pmv').classList.remove('on');cur=null;mcur=null;pcur=null;agCancel()};
 $('#add').addEventListener('click',()=>view==='money'?openM(null):open(null,{d:view==='day'?day:T}));
 $('#fc').addEventListener('click',close);$('#pc').addEventListener('click',close);
 for(const o of ['#ov','#pov'])$(o).addEventListener('click',e=>{if(e.target===$(o))close()});
@@ -597,7 +608,60 @@ function openP(id){pcur=id;const p=id?P[id]:{st:'active',money:'unpaid'};$('#ph'
 $('#np').addEventListener('click',()=>openP(null));
 $('#pfm').addEventListener('submit',e=>{e.preventDefault();const n=$('#pn').value.trim();if(!n)return;
   let id=pcur;if(!id)id=newProj(n);
-  const p={...P[id],name:n,client:$('#pcl').value.trim(),st:$('#pst').value,money:$('#pm').value,note:$('#pno').value.trim()};P[id]=p;putP(id,p);close();render()});
+  const p={...P[id],name:n,client:$('#pcl').value.trim(),st:$('#pst').value,money:$('#pm').value,note:$('#pno').value.trim()};P[id]=p;putP(id,p);close();rebuild();const st=settle(id);render();if(st)toast(st.msg,()=>{st.back();render()})});
+
+/* жизнь проекта: active → done («Ждут оплаты») → arch (архив, 30 дней) → удаление. Открытые задачи закрытого проекта в план не попадают, но возвращаются вместе с ним */
+const KEEP=30,closed=p=>p?.st==='done'||p?.st==='arch';
+const owed=id=>{const p=P[id];return!!p&&(['unpaid','half'].includes(p.money||'unpaid')||Object.values(B).some(x=>x.p===id&&x.dir==='in'&&!x.done))};
+const left=p=>Math.max(0,KEEP-Math.round((pd(T)-pd(p.ar||T))/864e5));
+const days=n=>{const a=n%100,b=n%10;return n+' '+(a>10&&a<15?'дней':b===1?'день':b>1&&b<5?'дня':'дней')};
+/* сменить поля проекта и вернуть функцию отмены */
+function setP(id,o){const old={ar:'',...P[id]};putP(id,{...P[id],...o});rebuild();return()=>{putP(id,old);rebuild()}}
+/* закрыть проект: оплачен — в архив, нет — ждёт оплаты */
+const finP=id=>{const w=owed(id);return{back:setP(id,w?{st:'done',ar:''}:{st:'arch',ar:T}),msg:`Проект «${P[id].name}» ${w?'ждёт оплаты':'ушёл в архив'}`}};
+/* после правки задачи: сделана последняя — проект закрывается, появилась новая — возвращается в работу */
+function track(id,justDone){const p=P[id];if(!p)return null;const op=Object.values(I).some(x=>x.p===id&&!x.done);
+  if(op&&closed(p))return{back:setP(id,{st:'active',ar:''}),msg:`Проект «${p.name}» снова в работе`};
+  if(!op&&justDone&&(p.st||'active')==='active')return finP(id);return null}
+/* проект закрыт и оплата пришла — в архив */
+const settle=id=>P[id]?.st==='done'&&!owed(id)?finP(id):null;
+function wipeP(id){const pr=D.projects[id],its=Object.entries(D.items).filter(([,x])=>!x.del&&x.p===id),u=Date.now();
+  D.projects[id]={del:true,u};for(const[k]of its)D.items[k]={del:true,u};persist(true);rebuild();
+  return()=>{putP(id,pr);for(const[k,x]of its)put(k,x);rebuild()}}
+/* только сразу после синхронизации, чтобы устройство со старыми данными не удалило возвращённый проект */
+function sweep(){let n=0;for(const id of Object.keys(P)){const p=P[id];if(settle(id))n++;else if(p.st==='arch'&&!p.ar){setP(id,{ar:T});n++}else if(p.st==='arch'&&left(p)<=0){wipeP(id);n++}}return n}
+const undoP=(msg,back,ms)=>{render();toast(msg,()=>{back();render()},ms)};
+let mpid=null;
+function openMenu(id){const p=P[id];if(!p)return;mpid=id;const w=owed(id),n=Object.values(D.items).filter(x=>!x.del&&x.p===id&&!x.done).length,b=(a,t,s,c='')=>`<button type="button" class="mi ${c}" data-pa="${a}"><b>${t}</b>${s?`<small>${s}</small>`:''}</button>`;
+  const hid=n?` Открытые задачи (${n}) уйдут из плана.`:'';
+  $('#pmh').textContent=p.name;
+  $('#pml').innerHTML=p.st==='arch'?b('back','Вернуть в работу','Вместе с задачами')+b('wipe','Удалить навсегда',`Иначе удалится само через ${days(left(p))}`,'rd')
+    :b('edit','Изменить','Название, заказчик, оплата, заметка')+b('task','Добавить задачу','')+(w?b('paid','Оплачено',p.st==='done'?'Проект уйдёт в архив':Object.values(B).some(x=>x.p===id&&x.dir==='in'&&!x.done)?'Долг по проекту тоже закроется':''):'')
+    +(p.st==='done'?b('back','Вернуть в работу',''):b('fin','Завершить',(w?'Не оплачен, поэтому будет в «Ждут оплаты».':'Уйдёт в архив.')+hid))
+    +b('del','Удалить',`В архив на ${KEEP} дней.`+(w?' Проект ещё не оплачен!':'')+(p.st==='done'?'':hid),'rd');
+  show('#pmv')}
+$('#pml').addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b||!P[mpid])return;const id=mpid,p=P[id],a=b.dataset.pa;
+  if((a==='wipe'||(a==='del'&&owed(id)))&&!b.classList.contains('sure')){b.classList.add('sure');b.querySelector('b').textContent=a==='wipe'?'Точно удалить навсегда?':'Не оплачен. Точно удалить?';return}
+  close();
+  if(a==='edit')openP(id);
+  if(a==='task')open(null,{p:id,d:''});
+  if(a==='fin'){const r=finP(id);undoP(r.msg,r.back)}
+  if(a==='back')undoP(`Проект «${p.name}» снова в работе`,setP(id,{st:'active',ar:''}));
+  if(a==='del')undoP(`«${p.name}» в архиве на ${KEEP} дней`,setP(id,{st:'arch',ar:T}));
+  if(a==='wipe')undoP(`«${p.name}» удалён навсегда`,wipeP(id));
+  if(a==='paid'){const bk=[];for(const[k,x]of Object.entries(B))if(x.p===id&&x.dir==='in'&&!x.done){bk.push(()=>putB(k,x));putB(k,{...x,done:true})}
+    bk.push(setP(id,{money:'paid'}));const r=settle(id);if(r)bk.push(r.back);undoP(`«${p.name}»: оплачено`+(r?', проект в архиве':''),()=>bk.reverse().forEach(f=>f()))}
+});
+$('#pmv').addEventListener('click',e=>{if(e.target===$('#pmv'))close()});
+/* долгое нажатие на карточку; следующий за ним «клик» от пальца гасим */
+{let t,x0,y0,eat=0;const box=$('#v-projects'),stop=()=>clearTimeout(t);
+  box.addEventListener('pointerdown',e=>{const c=e.target.closest('[data-pid]');stop();if(!c||e.button)return;x0=e.clientX;y0=e.clientY;t=setTimeout(()=>{eat=Date.now();openMenu(c.dataset.pid)},450)});
+  box.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x0,e.clientY-y0)>10)stop()});
+  for(const n of['pointerup','pointercancel','pointerleave'])box.addEventListener(n,stop);
+  document.addEventListener('pointerup',()=>{if(eat)eat=Date.now()},true);
+  document.addEventListener('click',e=>{if(eat&&Date.now()-eat<350){e.stopPropagation();e.preventDefault()}eat=0},true);
+  box.addEventListener('contextmenu',e=>{const c=e.target.closest('[data-pid]');if(!c)return;e.preventDefault();stop();if(!$('#pmv').classList.contains('on'))openMenu(c.dataset.pid)});
+  box.addEventListener('click',e=>{const m=e.target.closest('[data-pm]');if(m)openMenu(m.dataset.pm)})}
 
 /* деньги: кто должен мне, кому должен я, долг ренталу. dir: in | out | rent */
 const MD={in:{h:'Мне должны',who:'Кто должен',paid:'Уже вернули',none:'Мне никто не должен.'},out:{h:'Я должен',who:'Кому должен',paid:'Уже отдал',none:'Никому не должен.'},rent:{h:'Долг ренталу',who:'Какой рентал',paid:'Уже отдал',none:'Ренталу ничего не должен.'}};
@@ -622,7 +686,7 @@ function vMoney(){
   const bt=Object.entries(bal).filter(([,v])=>Math.abs(v)>=.005).map(([c,v])=>(v>0?'+':'−')+mny(Math.abs(v),c)).join(', ');
   $('#msum').innerHTML=`<div class="mt ok"><span>${MD.in.h}</span><b>${esc(mTxt(i))}</b></div><div class="mt or"><span>Я должен всего</span><b>${esc(mTxt(o))}</b>${Object.keys(r).length?`<small>из них ренталу ${esc(mTxt(r))}</small>`:''}</div>${bt?`<p class="hint">Когда все рассчитаются: ${esc(bt)}</p>`:''}`;
   /* неоплаченные проекты, по которым сумма ещё не записана */
-  const has=new Set(Object.values(B).filter(x=>x.dir==='in').map(x=>x.p)),un=Object.entries(P).filter(([k,p])=>['unpaid','half'].includes(p.money)&&p.st!=='lead'&&!has.has(k));
+  const has=new Set(Object.values(B).filter(x=>x.dir==='in').map(x=>x.p)),un=Object.entries(P).filter(([k,p])=>['unpaid','half'].includes(p.money)&&!['lead','arch'].includes(p.st)&&!has.has(k));
   $('#mlist').innerHTML=['in','out','rent'].map(d=>{const l=mOpen(d);
     return `<div class="mb"><div class="mh"><h3>${MD[d].h}</h3>${l.length?`<b>${esc(mTxt(mTot(d)))}</b>`:''}</div>${l.map(([k,x])=>mRow(k,x)).join('')||`<p class="empty">${MD[d].none}</p>`}${d==='in'&&un.length?`<details class="md"><summary>Проекты не оплачены, суммы нет: ${un.length}</summary>${un.map(([k,p])=>`<button class="mini" data-mp="${esc(k)}"><span>${esc(p.name)}${p.money==='half'?' · есть предоплата':''}</span><small>указать сумму</small></button>`).join('')}</details>`:''}</div>`}).join('');
   const dn=Object.entries(B).filter(([,x])=>x.done).sort((a,b)=>(b[1].u||0)-(a[1].u||0));
@@ -635,7 +699,7 @@ function mDir(d){mdir=d;document.querySelectorAll('#mseg [data-md]').forEach(b=>
 function openM(id,pre={}){
   mcur=id;const x=id?B[id]:{dir:'in',cur:ls.get('tempo-cur')||Object.values(B).sort((a,b)=>(b.u||0)-(a.u||0))[0]?.cur||'',...pre};
   $('#mh').textContent=id?'Долг':'Новый долг';mDir(x.dir);$('#merr').textContent='';
-  $('#mpr').innerHTML='<option value="">Без проекта</option>'+Object.entries(P).filter(([k,p])=>p.st!=='done'||k===x.p).sort((a,b)=>(a[1].o||0)-(b[1].o||0)).map(([k,p])=>`<option value="${esc(k)}">${esc(p.name)}</option>`).join('');
+  $('#mpr').innerHTML='<option value="">Без проекта</option>'+Object.entries(P).filter(([k,p])=>p.st!=='arch'||k===x.p).sort((a,b)=>(a[1].o||0)-(b[1].o||0)).map(([k,p])=>`<option value="${esc(k)}">${esc(p.name)}</option>`).join('');
   const s=v=>num(v)?String(num(v)).replace('.',','):'';
   $('#mw').value=x.t||'';$('#ms').value=s(x.sum);$('#mc').value=x.cur||'';$('#mpd').value=s(x.paid);$('#mdue').value=x.due||'';$('#mpr').value=P[x.p]?x.p:'';$('#mn').value=x.n||'';
   $('#mx').hidden=!id;$('#mx').textContent='Удалить';show('#mov');if(!id)focusPC('#mw');
@@ -645,8 +709,8 @@ const mNum=v=>{const t=v.replace(/[\s\u00a0]/g,'').replace(',','.');return t==='
 function mSave(id,x,msg){
   const old=B[id]?{...B[id]}:null,p=P[x.p],op=p?{...p}:null;putB(id,x);
   const paid=x.dir==='in'&&x.done&&!old?.done&&p&&['unpaid','half'].includes(p.money)&&!mOpen('in').some(([,y])=>y.p===x.p);
-  if(paid)putP(x.p,{...p,money:'paid'});render();
-  toast(msg+(paid?'. Проект отмечен оплаченным':''),()=>{old?putB(id,old):delB(id);if(paid)putP(x.p,op);render()});
+  if(paid)putP(x.p,{...p,money:'paid'});const st=settle(x.p);render();
+  toast(msg+(st?'. '+st.msg:paid?'. Проект отмечен оплаченным':''),()=>{st?.back();old?putB(id,old):delB(id);if(paid)putP(x.p,op);rebuild();render()});
 }
 $('#mseg').addEventListener('click',e=>{const b=e.target.closest('[data-md]');if(b)mDir(b.dataset.md)});
 $('#mc2').addEventListener('click',()=>close());
@@ -689,7 +753,7 @@ function parse(text){
   m=text.match(/нов(ый|ого)\s+проект[а]?\s*[:\-—]?\s*([^,.;]+)/i);
   if(m)o.newProject=m[2].trim();
   else{let best='',bs=0;const ws=t=>(t||'').toLowerCase().replace(/ё/g,'е').match(/[a-zа-я0-9]{4,}/g)||[];const hit=w=>s.includes(w.slice(0,Math.max(4,w.length-2)));
-    for(const[id,p]of Object.entries(P)){if(p.st==='done')continue;const sc=ws(p.name).filter(hit).length*2+ws(p.client).filter(hit).length;if(sc>bs){bs=sc;best=id}}if(best)o.p=best}
+    for(const[id,p]of Object.entries(P)){if(p.st==='arch')continue;const sc=ws(p.name).filter(hit).length*2+ws(p.client).filter(hit).length;if(sc>bs){bs=sc;best=id}}if(best)o.p=best}
   return o;
 }
 $('#qa').addEventListener('submit',e=>{
@@ -721,7 +785,7 @@ let abusy=false,aplan=null;
 /* что видит модель: названия задач и проектов, даты, часы. Заметки и деньги не отправляются */
 function agCtx(){
   const pr={},tr={},pi={},old=iso(add(pd(T),-3)),J=JSON.stringify;let a=0,b=0;
-  const ps=Object.entries(P).filter(([,p])=>p.st!=='done').map(([id,p])=>{const k='p'+ ++a;pr[k]=id;pi[id]=k;return J({id:k,name:p.name,...(p.client?{client:p.client}:{})})});
+  const ps=Object.entries(P).filter(([,p])=>p.st!=='arch').map(([id,p])=>{const k='p'+ ++a;pr[k]=id;pi[id]=k;return J({id:k,name:p.name,...(p.client?{client:p.client}:{})})});
   const ts=Object.entries(I).filter(([,x])=>!x.done||(x.d&&x.d>=old)).sort((x,y)=>(x[1].d||'9').localeCompare(y[1].d||'9')).map(([id,x])=>{const k='t'+ ++b;tr[k]=id;
     const o={id:k,title:x.t,project:pi[x.p]||P[x.p]?.name,day:x.d,time:x.tm,due:x.due,hours:num(x.h),fact:x.f,kind:x.k==='work'?'':x.k,who:x.w==='roma'?'roma':'',done:x.done,subs:(x.s||[]).map((z,i)=>(i+1)+'. '+z.t+(z.done?' (готово)':''))};
     for(const q in o)if(!o[q]||(Array.isArray(o[q])&&!o[q].length))delete o[q];return J(o)});
@@ -801,10 +865,10 @@ function agApply(){
     if(a.id)prev(id);else back.push(()=>delItem(id));
     const x={...o,...p};if(a.note)x.n=[o.n,a.note].filter(Boolean).join('\n');
     if(a.sa.length||a.sd.length)x.s=[...(o.s||[]).map((z,j)=>a.sd.includes(j+1)?{...z,done:true}:z),...a.sa.map(t=>({t,done:false}))];
-    put(id,x);n++;
+    put(id,x);n++;const tr=track(x.p,x.done&&!o.done);if(tr)back.push(tr.back);
   });
   aplan=null;close();render();$('#qs').textContent=qhint();
-  toast(n===1?'Готово, 1 правка':'Готово, правок: '+n,()=>{back.reverse().forEach(f=>f());render()},12000);
+  toast(n===1?'Готово, 1 правка':'Готово, правок: '+n,()=>{back.reverse().forEach(f=>f());rebuild();render()},12000);
 }
 $('#al').addEventListener('change',e=>{const i=e.target.dataset.ai;if(i===undefined||!aplan)return;aplan.acts[i].on=e.target.checked;agWarn()});
 $('#afm').addEventListener('submit',e=>{e.preventDefault();agApply()});
