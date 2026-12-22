@@ -57,7 +57,7 @@ header.wrap{padding-top:28px;padding-bottom:20px}
 .mic.on{background:var(--bad)}
 .mic svg{width:20px;height:20px}
 .hint{color:var(--mute);font-size:14px;margin:6px 4px 0}
-main{padding-bottom:140px}
+main.wrap{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 .cbar{display:flex;align-items:center;gap:8px;margin:clamp(24px,3vw,40px) 0 8px;flex-wrap:wrap}
 .cbar h2{flex:1 1 180px;font-size:clamp(24px,5vw,34px)}
 .nb{min-width:44px;min-height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-weight:700;padding:0 14px}
@@ -123,7 +123,7 @@ main{padding-bottom:140px}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:20px}
 .box{background:var(--card);border-radius:16px;padding:12px 16px}
 .box h3{font-size:18px;margin-bottom:4px}
-.fab{position:fixed;right:max(clamp(20px,5vw,64px),calc((100vw - 1400px)/2 + 64px));bottom:calc(clamp(20px,3vw,32px) + env(safe-area-inset-bottom));z-index:5;box-shadow:0 6px 20px #0003}
+.fab{position:fixed;right:max(clamp(20px,5vw,64px),calc((100vw - 1400px)/2 + 64px));bottom:calc(40px + env(safe-area-inset-bottom));z-index:5;box-shadow:0 6px 20px #0003}
 .ov{position:fixed;inset:0;background:#0007;display:none;z-index:10;align-items:end;justify-content:center}
 .ov.on{display:flex}
 .sheet{background:var(--bg);width:min(560px,100%);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:22px 22px 0 0;padding:20px;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
@@ -160,7 +160,7 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
 .f .rw input{min-height:0;width:22px;height:22px}
 .acts{display:flex;gap:10px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
 .del{color:var(--badd);background:none;border:0;min-height:44px;font-weight:700}
-.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:24px;display:none;gap:12px;align-items:center;z-index:20;font-size:15px}
+.toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:24px;display:none;gap:12px;align-items:center;z-index:20;font-size:15px}
 .toast.on{display:flex}
 .toast button{background:none;border:0;color:var(--ok);font-weight:800;min-height:36px}
 @media(max-width:760px){.wk:not(.mo){grid-template-columns:1fr}.wk:not(.mo) .cell{min-height:0}.f{grid-template-columns:1fr}}
@@ -258,7 +258,7 @@ const PAL=['#b9a6ee','#f2a1a1','#9cc9ee','#f2a7cf','#ecd27f','#8fd6c4','#f5b48a'
 const fm=s=>{if(!s)return'';const d=pd(s);return d.getDate()+' '+MO[d.getMonth()]};
 const num=v=>{const n=parseFloat(v);return isNaN(n)?0:n};
 const hr=n=>(Math.round(n*10)/10).toString().replace('.',',');
-const T=iso(new Date(Date.now()-5*3600e3));
+const T=iso(new Date());
 const V=['day','week','month','projects'];
 let P={},I={},M={lastDay:'2026-12-24',vacFrom:'2026-12-25',vacTo:'2027-01-09',start:'2026-12-14'};
 let cur=null,pcur=null,undo=null,tm,pend=false;
@@ -273,7 +273,7 @@ function rebuild(){P={};I={};for(const[k,x]of Object.entries(D.projects||{}))if(
 /* напоминания в момент начала задачи */
 let nT;function nSync(){if(!NB)return;clearTimeout(nT);nT=setTimeout(()=>{
   const list=Object.entries(D.items||{}).filter(([,x])=>!x.del&&!x.done&&x.w!=='roma'&&x.d&&/^\d\d?:\d\d$/.test(x.tm||'')).map(([id,x])=>{
-    const[a,b]=x.tm.split(':').map(Number),q=pd(x.d);if(a<5)q.setDate(q.getDate()+1);q.setHours(a,b);
+    const[a,b]=x.tm.split(':').map(Number),q=pd(x.d);q.setHours(a,b);
     return{id,at:+q,title:x.t||'Задача',body:[(D.projects||{})[x.p]?.name,num(x.h)?hr(num(x.h))+' ч':''].filter(Boolean).join(' · ')}})
     .filter(x=>x.at>Date.now()).sort((a,b)=>a.at-b.at).slice(0,60);
   npost({t:'notify',list})},500)}
@@ -351,7 +351,7 @@ function head(){
   bar($('#meter'),need,{n:cn,m:cm});
 }
 const HH=60;
-const mins=t=>{const[a,b]=t.split(':').map(Number);return a*60+b+(a<5?1440:0)};
+const mins=t=>{const[a,b]=t.split(':').map(Number);return a*60+b};
 const fmt=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
 function timeline(bl){
   const tm=bl.map(([i,x])=>{const s=mins(x.tm);return{i,x,s,e:s+Math.max(15,Math.round((num(x.h)||(x.k==='shoot'?3:1))*60))}}).sort((a,b)=>a.s-b.s);
@@ -363,7 +363,7 @@ function timeline(bl){
   for(const b of tm){const x=b.x,s=x.s||[],top=(b.s-st)/60*HH,ht=Math.max((b.e-b.s)/60*HH-3,28);
     const sub=[fmt(b.s)+'–'+fmt(b.e),P[x.p]?.name||'',s.length?s.filter(z=>z.done).length+'/'+s.length:''].filter(Boolean).join(' · ');
     o+=`<div class="blk${ht<44?' sm':''}${x.done?' done':''}${x.k==='shoot'?' bs':''}" style="--c:${esc(col(x.p))};top:${top}px;height:${ht}px;left:calc(46px + (100% - 46px)*${b.c}/${b.n});width:calc((100% - 46px)/${b.n} - 4px)" data-id="${esc(b.i)}"><button class="ck" data-ck aria-label="Отметить: ${esc(x.t)}"><span></span></button><button class="bt" data-ed><b>${x.k==='shoot'?'Съёмка: ':''}${esc(x.t)}</b>${ht>=44?`<small>${esc(sub)}</small>`:''}</button></div>`}
-  if(day===T){const d=new Date();let m=d.getHours()*60+d.getMinutes();if(d.getHours()<5)m+=1440;if(m>=st&&m<=en)o+=`<div class="tnow" style="top:${(m-st)/60*HH}px"></div>`}
+  if(day===T){const d=new Date();const m=d.getHours()*60+d.getMinutes();if(m>=st&&m<=en)o+=`<div class="tnow" style="top:${(m-st)/60*HH}px"></div>`}
   return `<div class="tl" style="height:${(en-st)/60*HH+10}px">${o}</div>`;
 }
 let dmode=ls.get('tempo-dmode')||'t',tlScroll=true;
@@ -643,8 +643,11 @@ $('#stest').addEventListener('click',async()=>{const old=cfg;cfg=readS();$('#sst
   catch(e){$('#sst').textContent='Не получилось: '+e.message}cfg=old});
 $('#sfm').addEventListener('submit',e=>{e.preventDefault();cfg=readS();ls.set('tempo-cfg',cfg);$('#sov').classList.remove('on');micUI();sync()});
 $('#sy').addEventListener('click',()=>sync());
+/* наступила полночь — перезагрузиться на новый день, если ничего не набирают */
+const newDay=()=>{if(iso(new Date())===T||document.querySelector('.ov.on')||$('#qi').value||document.activeElement?.closest('.sadd'))return false;location.reload();return true};
+setInterval(newDay,30000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;
-  if(iso(new Date(Date.now()-5*3600e3))!==T&&!document.querySelector('.ov.on')&&!$('#qi').value){location.reload();return}
+  if(newDay())return;
   sync(true)});
 
 /* старт */
