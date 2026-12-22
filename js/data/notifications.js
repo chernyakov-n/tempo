@@ -1,0 +1,56 @@
+import { nativeBridge, database, closed, notifyNative } from './store.js';
+import { parseDay, num, hr } from '../core/common.js';
+import { formatAmount, rest } from '../core/money.js';
+
+/* напоминания в момент начала задачи */
+let nT;
+function scheduleNotifications() {
+  if (!nativeBridge) return;
+  clearTimeout(nT);
+  nT = setTimeout(() => {
+    const list = Object.entries(database.items || {})
+      .filter(
+        ([, x]) =>
+          !x.del &&
+          !x.done &&
+          !closed((database.projects || {})[x.p]) &&
+          x.w !== 'roma' &&
+          x.d &&
+          /^\d\d?:\d\d$/.test(x.tm || ''),
+      )
+      .map(([id, x]) => {
+        const [a, b] = x.tm.split(':').map(Number),
+          q = parseDay(x.d);
+        q.setHours(a, b);
+        return {
+          id,
+          at: +q,
+          title: x.t || 'Задача',
+          body: [(database.projects || {})[x.p]?.name, num(x.h) ? hr(num(x.h)) + ' ч' : '']
+            .filter(Boolean)
+            .join(' · '),
+        };
+      })
+      .concat(
+        Object.entries(database.debts || {})
+          .filter(([, x]) => !x.del && !x.done && x.due)
+          .map(([id, x]) => {
+            const q = parseDay(x.due);
+            q.setHours(10);
+            const s = formatAmount(rest(x), x.cur);
+            return {
+              id,
+              at: +q,
+              title: x.dir === 'in' ? `Срок: ${x.t}, тебе должны ${s}` : `Сегодня отдать ${s}: ${x.t}`,
+              body: [x.n, (database.projects || {})[x.p]?.name].filter(Boolean).join(' · '),
+            };
+          }),
+      )
+      .filter((x) => x.at > Date.now())
+      .sort((a, b) => a.at - b.at)
+      .slice(0, 60);
+    notifyNative({ t: 'notify', list });
+  }, 500);
+}
+
+export { scheduleNotifications };
