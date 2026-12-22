@@ -46,8 +46,8 @@ header.wrap{padding-top:28px;padding-bottom:20px}
 .meter{height:10px;border-radius:5px;background:var(--line);position:relative;overflow:hidden;margin-top:8px}
 .meter i{position:absolute;inset:0 auto 0 0;border-radius:5px}
 .meter b{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:18px 0 12px;background:var(--card);padding:5px;border-radius:26px;width:100%;max-width:560px}
-.tabs button{min-height:44px;padding:0 6px;border-radius:22px;border:0;background:none;font-weight:700;white-space:nowrap}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;margin:18px 0 12px;background:var(--card);padding:5px;border-radius:26px;width:100%;max-width:640px}
+.tabs button{position:relative;min-height:44px;padding:0 2px;font-size:clamp(12px,3.4vw,16px);border-radius:22px;border:0;background:none;font-weight:700;white-space:nowrap}
 .tabs button[aria-pressed=true]{background:var(--ok);color:#1d2b22}
 .qa{display:flex;gap:8px;background:var(--card);border-radius:18px;padding:6px;align-items:center}
 .qa input{flex:1;border:0;background:none;min-height:44px;padding:0 10px;font-size:16px}
@@ -172,6 +172,17 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
 #aw p{margin:8px 0 0;padding:10px 14px;border-radius:12px;background:var(--over);color:#3a2a12;font-size:14px;font-weight:700}
 .btn:disabled{opacity:.5}
 .lnk{background:none;border:0;padding:6px 0;color:var(--ink);font-weight:700;text-decoration:underline}
+.tabs i{position:absolute;top:-6px;right:-2px;min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:#3a1616;font:800 11px/18px Manrope,system-ui,sans-serif;padding:0 4px}
+#msum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}#msum .hint{grid-column:1/-1;margin:0 4px}
+.mt{background:var(--card);border-radius:16px;padding:12px 14px;border-top:5px solid var(--ok)}.mt.or{border-top-color:var(--over)}
+.mt span,.mt small{display:block;font-size:13px;color:var(--mute)}.mt b{display:block;font-size:22px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+#mlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px;align-items:start}
+.mh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}.mh h3{font-size:20px}.mh b{text-align:end}
+.ms{white-space:nowrap;font-weight:800}.mb .empty{margin:0}
+.md{margin-top:8px}.md summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;font-size:14px;color:var(--mute)}
+#mfm .f{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#mseg{display:flex}#mseg button{flex:1;padding:0 6px;font-size:15px}
+.merr{color:var(--badd);font-weight:700;font-size:14px;margin:12px 0 0}.merr:empty{display:none}
 .toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:24px;display:none;gap:12px;align-items:center;z-index:20;font-size:15px}
 .toast.on{display:flex}
 .toast button{background:none;border:0;color:var(--ok);font-weight:800;min-height:36px}
@@ -182,7 +193,7 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
 <header class="wrap">
   <div class="hd"><div><h1>Рабочий темп</h1><p id="dt"></p><div class="tools"><button class="sync" id="sy"><i></i><span id="syt">Синхронизировать</span></button><button class="gear" id="gear" aria-label="Настройки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div>
   <div class="ld"><b id="pct">Загружаю…</b><span id="ldt"></span><div class="meter" id="meter"><i></i><b></b></div></div></div>
-  <nav class="tabs" aria-label="Вид"><button data-v="day">Сегодня</button><button data-v="week">Неделя</button><button data-v="month">Месяц</button><button data-v="projects">Проекты</button></nav>
+  <nav class="tabs" aria-label="Вид"><button data-v="day">Сегодня</button><button data-v="week">Неделя</button><button data-v="month">Месяц</button><button data-v="projects">Проекты</button><button data-v="money">Деньги<i id="mbd" hidden></i></button></nav>
   <form class="qa" id="qa"><input id="qi" autocomplete="off" placeholder="Запиши задачу словами…" aria-label="Новая задача словами"><button type="button" class="mic" id="mic" hidden aria-label="Надиктовать"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="btn main" id="qb">Добавить</button></form>
   <p class="hint" id="qs">Например: «в пятницу смета для бренда одежды, полтора часа». Проект, дату и часы подставлю сам, ты проверишь.</p>
 </header>
@@ -202,6 +213,10 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
     <div class="cbar"><h2>Проекты</h2><button class="btn" id="np">+ Проект</button></div>
     <div id="projs"></div>
     <div class="cols"><div class="box" id="ask"></div><div class="box" id="roma"></div><div class="box" id="later"></div></div>
+  </section>
+  <section id="v-money">
+    <div class="cbar"><h2>Деньги</h2></div>
+    <div id="msum"></div><div id="mlist"></div><div id="mdone"></div>
   </section>
 </main>
 <button class="btn main fab" id="add">+ Задача</button>
@@ -238,6 +253,21 @@ html.lock body{position:fixed;left:0;right:0;overflow:hidden}
     <label class="w">Заметка<textarea id="pno" rows="2"></textarea></label>
   </div>
   <div class="acts"><span></span><span style="display:flex;gap:10px"><button type="button" class="btn" id="pc">Отмена</button><button class="btn main">Сохранить</button></span></div>
+</form></div>
+<div class="ov" id="mov"><form class="sheet" id="mfm" novalidate>
+  <div class="shh"><h2 id="mh">Новый долг</h2><button type="button" class="x" data-close aria-label="Закрыть">×</button></div>
+  <div class="seg" id="mseg"><button type="button" data-md="in">Мне должны</button><button type="button" data-md="out">Я должен</button><button type="button" data-md="rent">Рентал</button></div>
+  <div class="f">
+    <label class="w"><span id="mwl">Кто должен</span><input id="mw" list="mnames" autocomplete="off"></label><datalist id="mnames"></datalist>
+    <label>Сумма<input id="ms" inputmode="decimal" autocomplete="off"></label>
+    <label>Валюта<select id="mc"><option value="">Выбери</option><option value="BYN">BYN, Br</option><option value="RUB">RUB, ₽</option><option value="USD">USD, $</option><option value="EUR">EUR, €</option></select></label>
+    <label><span id="mpl">Уже вернули</span><input id="mpd" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+    <label>Вернуть до<input type="date" id="mdue"></label>
+    <label class="w">За что<input id="mn" autocomplete="off"></label>
+    <label class="w">Проект<select id="mpr"></select></label>
+  </div>
+  <p class="merr" id="merr" role="alert"></p>
+  <div class="acts"><button type="button" class="del" id="mx">Удалить</button><span style="display:flex;gap:10px"><button type="button" class="btn" id="mc2">Отмена</button><button class="btn main">Сохранить</button></span></div>
 </form></div>
 <div class="ov" id="aov"><form class="sheet" id="afm">
   <div class="shh"><h2 id="ah">Что изменю</h2><button type="button" class="x" data-close aria-label="Закрыть">×</button></div>
@@ -276,8 +306,8 @@ const fm=s=>{if(!s)return'';const d=pd(s);return d.getDate()+' '+MO[d.getMonth()
 const num=v=>{const n=parseFloat(v);return isNaN(n)?0:n};
 const hr=n=>(Math.round(n*10)/10).toString().replace('.',',');
 const T=iso(new Date());
-const V=['day','week','month','projects'];
-let P={},I={},M={lastDay:'2026-12-24',vacFrom:'2026-12-25',vacTo:'2027-01-09',start:'2026-12-14'};
+const V=['day','week','month','projects','money'];
+let P={},I={},B={},M={lastDay:'2026-12-24',vacFrom:'2026-12-25',vacTo:'2027-01-09',start:'2026-12-14'};
 let cur=null,pcur=null,undo=null,tm,pend=false;
 /* хранилище: localStorage + GitHub */
 /* мост к iPhone-приложению: есть только внутри него, на сайте NB = null */
@@ -286,12 +316,14 @@ const ls={get:k=>{if(NB&&k==='tempo-cfg')return window.__tempoCfg||null;try{retu
 let cfg={owner:'chernyakov-n',repo:'tempo-data',path:'data.json',token:'',oai:'',...(ls.get('tempo-cfg')||{})};
 let D=ls.get('tempo-data')||{v:1,meta:{},projects:{},items:{}};
 let dirty=ls.get('tempo-dirty')||0,lastSync=ls.get('tempo-last')||0,busy=false;
-function rebuild(){P={};I={};for(const[k,x]of Object.entries(D.projects||{}))if(!x.del)P[k]=x;for(const[k,x]of Object.entries(D.items||{}))if(!x.del)I[k]=x;M={...M,...(D.meta||{})}}
+function rebuild(){P={};I={};B={};for(const[k,x]of Object.entries(D.debts||{}))if(!x.del)B[k]=x;for(const[k,x]of Object.entries(D.projects||{}))if(!x.del)P[k]=x;for(const[k,x]of Object.entries(D.items||{}))if(!x.del)I[k]=x;M={...M,...(D.meta||{})}}
 /* напоминания в момент начала задачи */
 let nT;function nSync(){if(!NB)return;clearTimeout(nT);nT=setTimeout(()=>{
   const list=Object.entries(D.items||{}).filter(([,x])=>!x.del&&!x.done&&x.w!=='roma'&&x.d&&/^\d\d?:\d\d$/.test(x.tm||'')).map(([id,x])=>{
     const[a,b]=x.tm.split(':').map(Number),q=pd(x.d);q.setHours(a,b);
     return{id,at:+q,title:x.t||'Задача',body:[(D.projects||{})[x.p]?.name,num(x.h)?hr(num(x.h))+' ч':''].filter(Boolean).join(' · ')}})
+    .concat(Object.entries(D.debts||{}).filter(([,x])=>!x.del&&!x.done&&x.due).map(([id,x])=>{const q=pd(x.due);q.setHours(10);const s=mny(rest(x),x.cur);
+      return{id,at:+q,title:x.dir==='in'?`Срок: ${x.t}, тебе должны ${s}`:`Сегодня отдать ${s}: ${x.t}`,body:[x.n,(D.projects||{})[x.p]?.name].filter(Boolean).join(' · ')}}))
     .filter(x=>x.at>Date.now()).sort((a,b)=>a.at-b.at).slice(0,60);
   npost({t:'notify',list})},500)}
 let autoT;function persist(ch){nSync();if(ch){dirty++;ls.set('tempo-dirty',dirty);clearTimeout(autoT);if(cfg.token)autoT=setTimeout(()=>sync(true),4000)}ls.set('tempo-data',D);syncUI()}
@@ -305,8 +337,8 @@ async function gh(method,body){
   if(!r.ok){const e=new Error(r.status===401?'токен не подходит':r.status===404?'репозиторий или файл не найден':r.status===409||r.status===422?'конфликт':'GitHub ответил '+r.status);e.status=r.status;throw e}
   return r.json();
 }
-function merge(a,b){const o={v:1,meta:((a.meta||{}).u||0)>=((b.meta||{}).u||0)?a.meta:b.meta,projects:{},items:{}};
-  for(const c of['projects','items']){const A=a[c]||{},B=b[c]||{};for(const id of new Set([...Object.keys(A),...Object.keys(B)])){const x=A[id],y=B[id];o[c][id]=!x?y:!y?x:mergeObj(x,y)}}return o}
+function merge(a,b){const o={v:1,meta:((a.meta||{}).u||0)>=((b.meta||{}).u||0)?a.meta:b.meta,projects:{},items:{},debts:{}};
+  for(const c of['projects','items','debts']){const A=a[c]||{},B=b[c]||{};for(const id of new Set([...Object.keys(A),...Object.keys(B)])){const x=A[id],y=B[id];o[c][id]=!x?y:!y?x:mergeObj(x,y)}}return o}
 function mergeObj(x,y){const[n,o]=(x.u||0)>=(y.u||0)?[x,y]:[y,x];if(n.del)return n;if(o.del)return n;const r={...o,...n};delete r.del;return r}
 async function sync(quiet){
   if(busy)return;if(!cfg.token){if(!quiet)openS();return}
@@ -315,6 +347,7 @@ async function sync(quiet){
     for(let n=0;n<2;n++){
       let r=null,remote=null;
       try{r=await gh('GET');remote=JSON.parse(b64d(r.content))}catch(e){if(e.status!==404)throw e}
+      if(remote&&!remote.debts&&Object.keys(D.debts||{}).length)dirty=dirty||1; /* старая вкладка могла стереть раздел «Деньги» */
       const next=!remote?D:dirty?merge(D,remote):remote;
       if(dirty||!remote){
         try{await gh('PUT',{message:'Синхронизация с устройства '+new Date().toLocaleString('ru'),content:b64e(JSON.stringify(next,null,1)),branch:'main',...(r?{sha:r.sha}:{})})}
@@ -463,9 +496,11 @@ function render(){
   /* «Сегодня» горит только на сегодняшнем дне; у другого дня — вкладка, откуда его открыли */
   if(view==='day'&&day===T)from=null;const act=view!=='day'?view:day===T?'day':from;
   document.querySelectorAll('.tabs [data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===act));
-  $('#v-day').hidden=view!=='day';$('#v-cal').hidden=!['week','month'].includes(view);$('#v-projects').hidden=view!=='projects';
+  $('#v-day').hidden=view!=='day';$('#v-cal').hidden=!['week','month'].includes(view);$('#v-projects').hidden=view!=='projects';$('#v-money').hidden=view!=='money';
+  $('#qa').hidden=$('#qs').hidden=view==='money';$('#add').textContent=view==='money'?'+ Долг':'+ Задача';
+  {const n=mLate();$('#mbd').hidden=!n;$('#mbd').textContent=n;$('#mbd').setAttribute('aria-label','срок подошёл: '+n)}
   if(view==='day'){if(document.activeElement?.closest('#dlist .sadd')){pend=true}else vDay()}
-  else if(view==='projects')vProj();else vCal();
+  else if(view==='projects')vProj();else if(view==='money')vMoney();else vCal();
 }
 
 function toast(t,fn,ms=6000){$('#tt').textContent=t;undo=fn;$('#tu').hidden=!fn;$('#toast').classList.add('on');clearTimeout(tm);tm=setTimeout(()=>$('#toast').classList.remove('on'),ms)}
@@ -535,8 +570,8 @@ let fsub=[];
 function fsr(){$('#fsl').innerHTML=fsub.map((z,j)=>`<li class="${z.done?'on':''}"><button type="button" class="sk${z.done?' on':''}" data-fsk="${j}" aria-label="Отметить подпункт"><span></span></button><span>${esc(z.t)}</span><button type="button" class="sx" data-fsx="${j}" aria-label="Удалить подпункт">×</button></li>`).join('')}
 $('#fsl').addEventListener('click',e=>{const k=e.target.closest('[data-fsk]'),d=e.target.closest('[data-fsx]');if(k){const j=+k.dataset.fsk;fsub[j].done=!fsub[j].done;fsr()}if(d){fsub.splice(+d.dataset.fsx,1);fsr()}});
 $('#fsi').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=$('#fsi').value.trim();if(v){fsub.push({t:v,done:false});$('#fsi').value='';fsr()}}});
-const close=()=>{$('#ov').classList.remove('on');$('#pov').classList.remove('on');$('#aov').classList.remove('on');cur=null;pcur=null;agCancel()};
-$('#add').addEventListener('click',()=>open(null,{d:view==='day'?day:T}));
+const close=()=>{$('#ov').classList.remove('on');$('#pov').classList.remove('on');$('#aov').classList.remove('on');$('#mov').classList.remove('on');cur=null;mcur=null;pcur=null;agCancel()};
+$('#add').addEventListener('click',()=>view==='money'?openM(null):open(null,{d:view==='day'?day:T}));
 $('#fc').addEventListener('click',close);$('#pc').addEventListener('click',close);
 for(const o of ['#ov','#pov'])$(o).addEventListener('click',e=>{if(e.target===$(o))close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
@@ -563,6 +598,77 @@ $('#np').addEventListener('click',()=>openP(null));
 $('#pfm').addEventListener('submit',e=>{e.preventDefault();const n=$('#pn').value.trim();if(!n)return;
   let id=pcur;if(!id)id=newProj(n);
   const p={...P[id],name:n,client:$('#pcl').value.trim(),st:$('#pst').value,money:$('#pm').value,note:$('#pno').value.trim()};P[id]=p;putP(id,p);close();render()});
+
+/* деньги: кто должен мне, кому должен я, долг ренталу. dir: in | out | rent */
+const MD={in:{h:'Мне должны',who:'Кто должен',paid:'Уже вернули',none:'Мне никто не должен.'},out:{h:'Я должен',who:'Кому должен',paid:'Уже отдал',none:'Никому не должен.'},rent:{h:'Долг ренталу',who:'Какой рентал',paid:'Уже отдал',none:'Ренталу ничего не должен.'}};
+const CUR={BYN:'Br',RUB:'₽',USD:'$',EUR:'€'};
+const mny=(n,c)=>(n=Math.round(n*100)/100,n.toLocaleString('ru-RU',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2}))+' '+(CUR[c]||c||'');
+const rest=x=>Math.max(0,num(x.sum)-num(x.paid));
+const mOpen=d=>Object.entries(B).filter(([,x])=>!x.done&&x.dir===d).sort((a,b)=>(a[1].due||'9').localeCompare(b[1].due||'9')||(a[1].o||0)-(b[1].o||0));
+const mTot=(...d)=>{const r={};for(const k of d)for(const[,x]of mOpen(k))r[x.cur]=(r[x.cur]||0)+rest(x);return r};
+const mTxt=r=>Object.entries(r).filter(([,v])=>v).map(([c,v])=>mny(v,c)).join(' + ')||'0';
+const mLate=()=>Object.values(B).filter(x=>!x.done&&x.due&&x.due<=T).length;
+function putB(id,data){const x={...data,u:Date.now()};delete x.del;(D.debts=D.debts||{})[id]=x;B[id]=x;persist(true)}
+function delB(id){D.debts[id]={del:true,u:Date.now()};delete B[id];persist(true)}
+function mRow(id,x){
+  const m=[],n=x.due?Math.round((pd(T)-pd(x.due))/864e5):0;
+  if(x.n)m.push(esc(x.n));if(P[x.p])m.push(esc(P[x.p].name));
+  if(!x.done&&num(x.paid))m.push(`${x.dir==='in'?'вернули':'отдал'} ${mny(num(x.paid),x.cur)} из ${mny(num(x.sum),x.cur)}`);
+  const late=x.due&&!x.done&&n>=0;if(x.due&&!late)m.push('до '+esc(fm(x.due)));
+  return `<div class="card${x.done?' done':''}" style="--c:${x.dir==='in'?'var(--ok)':'var(--over)'}" data-mid="${esc(id)}"><div class="it"><button class="ck" data-mck aria-label="${x.done?'Вернуть в список':'Закрыть долг'}: ${esc(x.t)}"><span></span></button><button class="tx" data-med><b>${esc(x.t)}</b><span class="meta">${m.join(' · ')}${late?`<span class="tag red">${n?`просрочено ${n} дн.`:'срок сегодня'}</span>`:''}</span></button><span class="h ms">${esc(mny(x.done?num(x.sum):rest(x),x.cur))}</span></div></div>`;
+}
+function vMoney(){
+  const i=mTot('in'),o=mTot('out','rent'),r=mTot('rent'),bal={...i};for(const c in o)bal[c]=(bal[c]||0)-o[c];
+  const bt=Object.entries(bal).filter(([,v])=>Math.abs(v)>=.005).map(([c,v])=>(v>0?'+':'−')+mny(Math.abs(v),c)).join(', ');
+  $('#msum').innerHTML=`<div class="mt ok"><span>${MD.in.h}</span><b>${esc(mTxt(i))}</b></div><div class="mt or"><span>Я должен всего</span><b>${esc(mTxt(o))}</b>${Object.keys(r).length?`<small>из них ренталу ${esc(mTxt(r))}</small>`:''}</div>${bt?`<p class="hint">Когда все рассчитаются: ${esc(bt)}</p>`:''}`;
+  /* неоплаченные проекты, по которым сумма ещё не записана */
+  const has=new Set(Object.values(B).filter(x=>x.dir==='in').map(x=>x.p)),un=Object.entries(P).filter(([k,p])=>['unpaid','half'].includes(p.money)&&p.st!=='lead'&&!has.has(k));
+  $('#mlist').innerHTML=['in','out','rent'].map(d=>{const l=mOpen(d);
+    return `<div class="mb"><div class="mh"><h3>${MD[d].h}</h3>${l.length?`<b>${esc(mTxt(mTot(d)))}</b>`:''}</div>${l.map(([k,x])=>mRow(k,x)).join('')||`<p class="empty">${MD[d].none}</p>`}${d==='in'&&un.length?`<details class="md"><summary>Проекты не оплачены, суммы нет: ${un.length}</summary>${un.map(([k,p])=>`<button class="mini" data-mp="${esc(k)}"><span>${esc(p.name)}${p.money==='half'?' · есть предоплата':''}</span><small>указать сумму</small></button>`).join('')}</details>`:''}</div>`}).join('');
+  const dn=Object.entries(B).filter(([,x])=>x.done).sort((a,b)=>(b[1].u||0)-(a[1].u||0));
+  $('#mdone').innerHTML=dn.length?`<details class="md"><summary>Закрытые: ${dn.length}</summary>${dn.map(([k,x])=>mRow(k,x)).join('')}</details>`:'';
+}
+let mcur=null,mdir='in';
+function mDir(d){mdir=d;document.querySelectorAll('#mseg [data-md]').forEach(b=>{const on=b.dataset.md===d;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  $('#mwl').textContent=MD[d].who;$('#mpl').textContent=MD[d].paid;
+  $('#mnames').innerHTML=[...new Set(Object.values(B).filter(x=>x.dir===d).map(x=>x.t))].map(t=>`<option value="${esc(t)}">`).join('')}
+function openM(id,pre={}){
+  mcur=id;const x=id?B[id]:{dir:'in',cur:ls.get('tempo-cur')||Object.values(B).sort((a,b)=>(b.u||0)-(a.u||0))[0]?.cur||'',...pre};
+  $('#mh').textContent=id?'Долг':'Новый долг';mDir(x.dir);$('#merr').textContent='';
+  $('#mpr').innerHTML='<option value="">Без проекта</option>'+Object.entries(P).filter(([k,p])=>p.st!=='done'||k===x.p).sort((a,b)=>(a[1].o||0)-(b[1].o||0)).map(([k,p])=>`<option value="${esc(k)}">${esc(p.name)}</option>`).join('');
+  const s=v=>num(v)?String(num(v)).replace('.',','):'';
+  $('#mw').value=x.t||'';$('#ms').value=s(x.sum);$('#mc').value=x.cur||'';$('#mpd').value=s(x.paid);$('#mdue').value=x.due||'';$('#mpr').value=P[x.p]?x.p:'';$('#mn').value=x.n||'';
+  $('#mx').hidden=!id;$('#mx').textContent='Удалить';show('#mov');if(!id)focusPC('#mw');
+}
+const mNum=v=>{const t=v.replace(/[\s\u00a0]/g,'').replace(',','.');return t===''?0:/^\d+(\.\d+)?$/.test(t)?Math.round(+t*100)/100:NaN};
+/* закрыли последний долг по проекту — проект становится оплаченным */
+function mSave(id,x,msg){
+  const old=B[id]?{...B[id]}:null,p=P[x.p],op=p?{...p}:null;putB(id,x);
+  const paid=x.dir==='in'&&x.done&&!old?.done&&p&&['unpaid','half'].includes(p.money)&&!mOpen('in').some(([,y])=>y.p===x.p);
+  if(paid)putP(x.p,{...p,money:'paid'});render();
+  toast(msg+(paid?'. Проект отмечен оплаченным':''),()=>{old?putB(id,old):delB(id);if(paid)putP(x.p,op);render()});
+}
+$('#mseg').addEventListener('click',e=>{const b=e.target.closest('[data-md]');if(b)mDir(b.dataset.md)});
+$('#mc2').addEventListener('click',()=>close());
+$('#mov').addEventListener('click',e=>{if(e.target===$('#mov'))close()});
+$('#mfm').addEventListener('submit',e=>{
+  e.preventDefault();const t=$('#mw').value.trim(),sum=mNum($('#ms').value),paid=mNum($('#mpd').value),cur=$('#mc').value;
+  const er=!t?'Напиши, кто или кому.':!(sum>0)?'Сумма должна быть числом больше нуля.':!cur?'Выбери валюту.':!(paid>=0)?'В оплаченной части должно быть число.':paid>sum?'Оплачено больше, чем сумма долга.':'';
+  $('#merr').textContent=er;if(er)return;
+  const o=mcur?B[mcur]||{}:{},done=paid>=sum||(!!o.done&&num(o.paid)===paid&&num(o.sum)===sum);
+  const x={...o,t,dir:mdir,sum,cur,paid,due:$('#mdue').value,p:$('#mpr').value,n:$('#mn').value.trim(),done,o:o.o??Math.max(0,...Object.values(B).map(y=>y.o||0))+1};
+  const id=mcur||'d'+Date.now().toString(36);ls.set('tempo-cur',cur);close();mSave(id,x,done&&!o.done?'Долг закрыт: '+t:'Сохранено: '+t);
+});
+$('#mx').addEventListener('click',()=>{
+  if($('#mx').textContent==='Удалить'){$('#mx').textContent='Точно удалить?';return}
+  const id=mcur,old=B[id];close();delB(id);render();toast('Удалено: '+old.t,()=>{putB(id,old);render()});
+});
+$('#v-money').addEventListener('click',e=>{
+  const mp=e.target.closest('[data-mp]');if(mp){const p=P[mp.dataset.mp];openM(null,{dir:'in',t:p.client||p.name,p:mp.dataset.mp});return}
+  const r=e.target.closest('[data-mid]');if(!r)return;const id=r.dataset.mid,x=B[id];if(!x)return;
+  if(e.target.closest('[data-mck]'))mSave(id,{...x,done:!x.done,paid:x.done&&num(x.paid)>=num(x.sum)?0:x.paid},x.done?'Снова в списке: '+x.t:'Долг закрыт: '+x.t);
+  else openM(id);
+});
 
 /* быстрая запись: фраза → разбор → форма */
 const WDN=[['воскресен',0],['понедельн',1],['вторник',2],['сред',3],['четверг',4],['пятниц',5],['суббот',6]];
