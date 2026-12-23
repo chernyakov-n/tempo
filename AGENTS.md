@@ -7,7 +7,7 @@
 Основной сценарий — установленное на iPhone приложение, диктовка и текст, без постоянно работающего компьютера и без обязательного платного API для ИИ. Используется бесплатная Personal Team с профилем на 7 дней с момента выдачи. Не считай дату коммита или открытия страницы датой подписи. [Условия Apple](https://developer.apple.com/help/account/basics/about-your-developer-account).
 
 - В этом репозитории находится веб-интерфейс. Ветка `main` публикует его на GitHub Pages. Поставка интерфейса в установленную оболочку зависит от источника страницы и кэша. Обновление сайта не продлевает профиль iOS.
-- Учитывай обе среды. Мост `window.webkit.messageHandlers.tempo` принимает `cfg`, `logout`, `voice`, `notify` и `copy`, а `messageHandlers.paste` возвращает текст буфера. Сохраняй `window.__tempoCfg` и `window.__voice`, а также работу без моста. См. `js/data/store.js`, `js/assistant/voice.js`, `js/data/notifications.js`.
+- Учитывай обе среды. Мост `window.webkit.messageHandlers.tempo` принимает `cfg`, `logout`, `voice`, `notify` и `copy`, а `messageHandlers.paste` возвращает текст буфера. В `window.__voice` приходят `partial`, `busy`, `final`, `error` и `level` (громкость в децибелах для кружка микрофона, `js/assistant/meter.js`). Сохраняй `window.__tempoCfg` и `window.__voice`, а также работу без моста. См. `js/data/store.js`, `js/assistant/voice.js`, `js/data/notifications.js`.
 - Для изменений нативной части проверь наличие исходников Xcode. Различай проверку в браузере, эмуляцию моста и проверку установленной сборки на телефоне.
 
 - Оболочка iPhone берёт `index.html`, `css/` и `js/` из своей сборки, а не с сайта. Новая версия попадает на телефон только переустановкой через Xcode, исходники оболочки лежат вне этого репозитория.

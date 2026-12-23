@@ -269,8 +269,25 @@ header.wrap {
   place-items: center;
   flex: none;
 }
+.mic {
+  position: relative;
+}
+/* --lvl от 0 до 1 задаёт js/assistant/meter.js по громкости голоса */
 .mic.on {
   background: var(--bad);
+  transform: scale(calc(1 + var(--lvl, 0) * 0.18));
+  z-index: 1;
+}
+.mic.on::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--bad);
+  opacity: calc(0.2 + var(--lvl, 0) * 0.25);
+  transform: scale(calc(1 + var(--lvl, 0) * 0.28));
+  z-index: -1;
+  pointer-events: none;
 }
 .mic svg {
   width: 20px;
@@ -1089,17 +1106,82 @@ html.lock body {
 .ar.rm {
   border-left-color: var(--bad);
 }
-.ar:not(:has(:checked)) {
+.ar.off .at {
   opacity: 0.5;
 }
-.ar input {
+.ac {
+  flex: none;
+  margin: -12px -12px -12px -14px;
+  padding: 14px 12px 12px 14px;
+}
+.ac input {
+  display: block;
   width: 24px;
   height: 24px;
-  margin: 2px 0 0;
-  flex: none;
+  margin: 0;
   accent-color: var(--okd);
 }
+.ab {
+  flex: 1;
+  min-width: 0;
+}
+.ah {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ah i {
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--okd);
+  flex: none;
+}
+.ah {
+  min-height: 24px;
+  align-items: center;
+}
+.f.ae {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+.f.ae input,
+.f.ae select,
+.f.ae textarea {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+}
+.f.ae .rw input {
+  width: 22px;
+  accent-color: var(--okd);
+}
+.f.ae .rw {
+  align-self: end;
+  min-height: 44px;
+}
+.f.ae textarea {
+  field-sizing: content;
+  resize: none;
+  line-height: 1.35;
+}
+.ae-err {
+  margin: 0;
+  color: var(--badd);
+  font-size: 14px;
+  font-weight: 700;
+}
+.ae-err:empty {
+  display: none;
+}
 .at {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1116,7 +1198,7 @@ html.lock body {
   font-size: 16px;
   line-height: 1.3;
 }
-.at > span,
+.at > span:not(.ah, .ae-err),
 .at s {
   color: var(--mute);
 }

@@ -3,6 +3,7 @@ import { localRun } from './local.js';
 import { $ } from '../core/common.js';
 import { nativeBridge, notifyNative } from '../data/store.js';
 import { agentEnabled, voiceKey } from './groq.js';
+import { startMeter, stopMeter, feedLevel, meterStream } from './meter.js';
 
 /* голос: Whisper по ключу OpenAI, иначе встроенное распознавание */
 let rec = null,
@@ -15,31 +16,40 @@ function micUI() {
   $('#mic').hidden =
     !nativeBridge && !(voiceKey() && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) && !SR;
 }
+function micOn(on) {
+  $('#mic').classList.toggle('on', on);
+  if (on) startMeter();
+  else stopMeter();
+}
 let vbase = '',
   vmute = false;
 window.__voice = (ev, t) => {
+  if (ev === 'level') {
+    if (rec === 'native') feedLevel(t);
+    return;
+  }
   if (vmute) {
     if (ev === 'final' || ev === 'error') {
       vmute = false;
       rec = null;
-      $('#mic').classList.remove('on');
+      micOn(false);
     }
     return;
   }
-  const b = $('#mic'),
-    putItem = () => {
-      if (t) $('#qi').value = [vbase, t].filter(Boolean).join(' ');
-    };
+  const putItem = () => {
+    if (t) $('#qi').value = [vbase, t].filter(Boolean).join(' ');
+  };
   if (ev === 'partial') {
     putItem();
     return;
   }
   if (ev === 'busy') {
+    micOn(false);
     $('#qs').textContent = 'Расшифровываю…';
     return;
   }
   rec = null;
-  b.classList.remove('on');
+  micOn(false);
   if (ev === 'final') {
     putItem();
     $('#qs').textContent = t
@@ -47,6 +57,18 @@ window.__voice = (ev, t) => {
       : 'Ничего не расслышал, попробуй ещё раз.';
   } else $('#qs').textContent = t;
 };
+/* Chrome на компьютере умеет распознавать и мерить громкость сразу. Safari и телефоны могут
+   отдать микрофон только кому-то одному, поэтому там кружок просто дышит */
+async function hearLevel() {
+  const session = srec;
+  if (!navigator.mediaDevices?.getUserMedia || !window.chrome) return;
+  if (!matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (srec === session && rec === 'sr') meterStream(st, true);
+    else st.getTracks().forEach((t) => t.stop());
+  } catch (e) {}
+}
 function stopVoice() {
   if (rec === 'native') {
     notifyNative({ t: 'voice', on: false });
@@ -59,7 +81,6 @@ function stopVoice() {
     } catch (e) {}
 }
 $('#mic').addEventListener('click', async () => {
-  const b = $('#mic');
   if (rec) {
     stopVoice();
     return;
@@ -68,7 +89,7 @@ $('#mic').addEventListener('click', async () => {
   if (nativeBridge) {
     rec = 'native';
     vbase = $('#qi').value.trim();
-    b.classList.add('on');
+    micOn(true);
     $('#qs').textContent = 'Говори… нажми ещё раз, чтобы закончить.';
     notifyNative({ t: 'voice', on: true, key });
     return;
@@ -79,7 +100,8 @@ $('#mic').addEventListener('click', async () => {
       chunks = [];
       mr = new MediaRecorder(st);
       rec = 'whisper';
-      b.classList.add('on');
+      micOn(true);
+      meterStream(st);
       $('#qs').textContent = 'Говори… нажми ещё раз, чтобы закончить.';
       mr.ondataavailable = (ev) => {
         if (ev.data.size) chunks.push(ev.data);
@@ -87,7 +109,7 @@ $('#mic').addEventListener('click', async () => {
       mr.onstop = async () => {
         st.getTracks().forEach((t) => t.stop());
         rec = null;
-        b.classList.remove('on');
+        micOn(false);
         const type = mr.mimeType || 'audio/mp4',
           blob = new Blob(chunks, { type }),
           ext = type.includes('webm') ? 'webm' : type.includes('ogg') ? 'ogg' : 'm4a';
@@ -125,7 +147,7 @@ $('#mic').addEventListener('click', async () => {
       mr.start();
     } catch (err) {
       rec = null;
-      b.classList.remove('on');
+      micOn(false);
       $('#qs').textContent = 'Нет доступа к микрофону. Разреши его в настройках браузера.';
     }
     return;
@@ -149,7 +171,7 @@ $('#mic').addEventListener('click', async () => {
     srec.onend = () => {
       rec = null;
       srec = null;
-      b.classList.remove('on');
+      micOn(false);
       $('#qs').textContent = 'Готово. Нажми «' + $('#qb').textContent + '».';
     };
     srec.onerror = (ev) => {
@@ -159,7 +181,8 @@ $('#mic').addEventListener('click', async () => {
     try {
       srec.start();
       rec = 'sr';
-      b.classList.add('on');
+      micOn(true);
+      hearLevel();
       $('#qs').textContent = 'Слушаю… нажми ещё раз, чтобы закончить.';
     } catch (e) {
       rec = null;

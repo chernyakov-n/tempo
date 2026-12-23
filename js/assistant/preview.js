@@ -20,6 +20,7 @@ import { sync } from '../data/sync.js';
 import { agentEnabled, cloudEnabled, requestAgent } from './groq.js';
 import { openTask } from '../features/tasks.js';
 import { parse } from './parse.js';
+import { editorHtml, errorText, hasError, isEmpty, setField } from './planedit.js';
 
 let agentBusy = false,
   preview = null;
@@ -36,7 +37,8 @@ function previewRow(a, i) {
     no = (v) => v || 'нет',
     ch = (v) => (v === '' || v == null ? 'нет' : hr(num(v)) + ' ч');
   if (!nw) f('t', 'Название', no);
-  if (a.np) L.push(`<span>Новый проект: <b>${esc(a.np)}</b></span>`);
+  if (a.np != null) L.push(`<span>Новый проект: <b>${esc(a.np || 'без названия')}</b></span>`);
+  else if (nw && !p.p) L.push('<span>Проект: <b>не указан</b></span>');
   else f('p', 'Проект', (v) => projectsById[v]?.name || 'без проекта');
   f('d', 'День', agDay);
   f('tm', 'Начало', no);
@@ -51,7 +53,10 @@ function previewRow(a, i) {
   if (a.sd?.length)
     L.push(`<span>Готовы: <b>${esc(a.sd.map((n) => x.s?.[n - 1]?.t).join(', '))}</b></span>`);
   const pj = nw ? '' : projectsById[x.p]?.name;
-  return `<label class="ar${a.op === 'delete' ? ' rm' : ''}"><input type="checkbox" data-ai="${i}"${a.on ? ' checked' : ''}><span class="at"><em>${nw ? 'Новая' : a.op === 'delete' ? 'Удалить' : 'Изменить'}${pj ? ' · ' + esc(pj) : ''}</em><strong>${esc(nw ? p.t : x.t)}</strong>${L.join('')}</span></label>`;
+  if (isEmpty(a)) L.push('<span>Ничего не меняется</span>');
+  if (hasError(a) && !a.open) L.push(`<span class="ae-err">${esc(errorText(a))}</span>`);
+  const kind = nw ? 'Новая' : a.op === 'delete' ? 'Удалить' : 'Изменить';
+  return `<div class="ar${a.op === 'delete' ? ' rm' : ''}${a.on ? '' : ' off'}" data-ar="${i}"><label class="ac"><input type="checkbox" data-ai="${i}"${a.on ? ' checked' : ''} aria-label="Внести эту правку"></label><div class="ab"><button type="button" class="at" data-ae="${i}" aria-expanded="${!!a.open}"><span class="ah"><em>${kind}${pj ? ' · ' + esc(pj) : ''}</em><i>${a.open ? 'Свернуть' : 'Поправить'}</i></span>${a.open ? '' : `<strong>${esc((nw ? p.t : x.t) || 'Без названия')}</strong>${L.join('')}`}</button>${a.open ? editorHtml(a) : ''}</div></div>`;
 }
 /* предупредить про отпуск и перегруз по итогам отмеченных правок */
 function checkWorkload() {
@@ -82,9 +87,10 @@ function checkWorkload() {
     .filter(Boolean)
     .map((t) => `<p>${esc(t)}</p>`)
     .join('');
-  const n = preview.acts.filter((a) => a.on).length;
+  const on = preview.acts.filter((a) => a.on),
+    n = on.filter((a) => !isEmpty(a)).length;
   $('#aok').textContent = 'Применить' + (n > 1 ? ': ' + n : '');
-  $('#aok').disabled = !n;
+  $('#aok').disabled = !n || on.some(hasError);
 }
 function showPlan(text, pl) {
   preview = { ...pl, text, version: JSON.stringify([database.items, database.projects, database.meta]) };
@@ -107,7 +113,8 @@ function applyPlan() {
     toast('План изменился. Повтори команду, чтобы проверить новые данные.');
     return;
   }
-  const acts = preview.acts.filter((a) => a.on),
+  if (preview.acts.some((a) => a.on && hasError(a))) return;
+  const acts = preview.acts.filter((a) => a.on && !isEmpty(a)),
     back = [],
     np = Object.create(null);
   let n = 0;
@@ -190,11 +197,52 @@ function applyPlan() {
     12000,
   );
 }
-$('#al').addEventListener('change', (e) => {
-  const i = e.target.dataset.ai;
-  if (i === undefined || !preview) return;
-  preview.acts[i].on = e.target.checked;
+const redraw = (i) => {
+  const el = $(`#al [data-ar="${i}"]`);
+  if (el) el.outerHTML = previewRow(preview.acts[i], i);
+};
+function edit(e) {
+  if (!preview) return;
+  const el = e.target;
+  if (el.dataset.ai !== undefined) {
+    preview.acts[el.dataset.ai].on = el.checked;
+    el.closest('.ar').classList.toggle('off', !el.checked);
+    checkWorkload();
+    return;
+  }
+  const i = el.closest('[data-ar]')?.dataset.ar,
+    a = preview.acts[i];
+  if (!a || !el.dataset.af) return;
+  preview.edited = true;
+  const again = setField(a, el.dataset.af, el.type === 'checkbox' ? el.checked : el.value);
+  if (again) {
+    redraw(i);
+    if (el.value === '__new') $(`#al [data-ar="${i}"] [data-af="np"]`)?.focus();
+  } else el.closest('.ae').querySelector('.ae-err').textContent = errorText(a);
   checkWorkload();
+}
+/* текст пишем по мере ввода, списки и даты — после выбора */
+$('#al').addEventListener('input', (e) => {
+  if (e.target.matches('textarea, [data-af="np"], [data-af="h"], [data-af="f"]')) edit(e);
+});
+$('#al').addEventListener('change', edit);
+function fold(i, open) {
+  preview.acts[i].open = open;
+  redraw(i);
+  $(`#al [data-ar="${i}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+$('#al').addEventListener('click', (e) => {
+  if (!preview) return;
+  const head = e.target.closest('[data-ae]');
+  if (head) fold(head.dataset.ae, !preview.acts[head.dataset.ae].open);
+  else if (e.target.closest('[data-ae-done]')) fold(e.target.closest('[data-ar]').dataset.ar, false);
+});
+/* Enter в поле сворачивает карточку, а не применяет весь список */
+$('#al').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !preview || !e.target.dataset.af) return;
+  if (e.target.dataset.af === 'sa' || e.target.dataset.af === 'note' || e.target.tagName === 'SELECT') return;
+  e.preventDefault();
+  fold(e.target.closest('[data-ar]').dataset.ar, false);
 });
 $('#afm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -210,7 +258,8 @@ function cancelPlan() {
 }
 $('#ac').addEventListener('click', () => close());
 $('#aov').addEventListener('click', (e) => {
-  if (e.target === $('#aov')) close();
+  // случайный тап мимо окна не должен стирать ручные правки
+  if (e.target === $('#aov') && !preview?.edited) close();
 });
 const QH = $('#qs').textContent,
   qhint = () =>

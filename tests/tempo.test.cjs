@@ -314,6 +314,79 @@ test('Правки агента применяются только после �
   a.undo();
   assert.equal(a.state.activeItems.a.d, '2027-01-11');
 });
+test('Список правок можно исправить до сохранения', async () => {
+  const data = empty();
+  data.projects = { a: { name: 'Кофейня', st: 'active' }, b: { name: 'Клип', st: 'active' } };
+  data.items = {
+    one: { t: 'Монтаж', p: 'a', d: '2027-01-11', h: 4 },
+    two: { t: 'Монтаж', p: 'b', d: '2027-01-12' },
+  };
+  const a = await app({ data }),
+    plan = () =>
+      a.validatePlan(
+        {
+          ops: [
+            { op: 'create', title: 'Абложки', project: 'p1', day: '2027-01-12', hours: 2 },
+            { op: 'update', ref: 't1', done: 'yes', fact: 3 },
+          ],
+        },
+        a.agentContext(),
+      );
+  const pl = plan(),
+    [add, upd] = pl.acts;
+  // новая задача: текст, проект, часы с запятой
+  a.setField(add, 't', '  Обложки \n для сторис ');
+  assert.equal(add.p.t, 'Обложки для сторис');
+  assert.equal(a.setField(add, 'p', 'b'), true);
+  a.setField(add, 'h', '1,5');
+  a.setField(add, 'd', '2027-01-13');
+  // агент закрыл не ту задачу: выбираем другую, правки переезжают
+  assert.equal(a.setField(upd, 'id', 'two'), true);
+  assert.deepEqual({ ...upd.p }, { f: 3, done: true });
+  a.setField(upd, 'done', false);
+  assert.deepEqual({ ...upd.p }, { f: 3 });
+  a.showPlan('x', pl);
+  a.applyPlan();
+  const items = a.state.activeItems,
+    made = Object.values(items).find((x) => x.t.startsWith('Обложки'));
+  assert.deepEqual([made.p, made.h, made.d], ['b', 1.5, '2027-01-13']);
+  assert.equal(items.two.f, 3);
+  assert.ok(!items.two.done && !items.one.done && !items.one.f);
+  // ошибки не дают применить, пустая правка пропускается
+  const next = plan();
+  a.setField(next.acts[0], 't', ' ');
+  assert.equal(a.hasError(next.acts[0]), true);
+  a.setField(next.acts[0], 't', 'Есть');
+  a.setField(next.acts[0], 'h', 'много');
+  assert.match(a.errorText(next.acts[0]), /число часов/);
+  a.showPlan('x', next);
+  const before = Object.keys(items).length;
+  a.applyPlan();
+  assert.equal(Object.keys(a.state.activeItems).length, before);
+  a.setField(next.acts[0], 'h', '');
+  assert.equal(a.setField(next.acts[0], 'p', '__new'), true);
+  assert.equal(a.hasError(next.acts[0]), true);
+  a.setField(next.acts[0], 'np', 'Новый клиент');
+  a.setField(next.acts[1], 'done', false);
+  a.setField(next.acts[1], 'f', '');
+  assert.equal(a.isEmpty(next.acts[1]), true);
+  a.applyPlan();
+  const made2 = Object.values(a.state.activeItems).find((x) => x.t === 'Есть');
+  assert.equal(a.state.projectsById[made2.p].name, 'Новый клиент');
+  // названия из базы в разметке экранируются
+  a.putItem('one', { t: '<img src=x>', p: 'a' });
+  assert.ok(!a.editorHtml({ op: 'update', id: 'one', p: {}, sa: [], sd: [] }).includes('<img'));
+});
+test('Громкость голоса: тишина не двигает кружок, громче — больше', async () => {
+  const a = await app();
+  for (let i = 0; i < 40; i++) a.loudness(-55);
+  const [room, soft, normal, loud] = [-54, -42, -30, -16].map((db) => a.loudness(db));
+  assert.equal(room, 0);
+  assert.ok(soft > 0.05 && soft < normal && normal < loud, [soft, normal, loud].join());
+  assert.ok(loud > 0.95 && loud <= 1);
+  assert.equal(a.loudness(NaN), 0);
+  assert.equal(a.loudness(20), 1);
+});
 test('Без API можно перенести и завершить задачу. Неоднозначные команды пропускаются', async () => {
   const a = await app();
   a.putItem('m', { t: 'Монтаж ролика', d: '2027-01-11' });
