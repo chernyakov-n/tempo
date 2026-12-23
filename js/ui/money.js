@@ -1,6 +1,7 @@
 import { parseDay, today, esc, num, shortDate, $ } from '../core/common.js';
 import { projectsById, debtsById } from '../data/store.js';
 import { formatAmount, rest, debtTotals, MD, formatTotals, debtGroups } from '../core/money.js';
+import { paymentHistory } from '../core/payments.js';
 
 function dueLabel(date) {
   if (!date) return '';
@@ -24,6 +25,7 @@ function debtDescription(x) {
 function debtCard(id, x) {
   const [title, note] = debtDescription(x);
   const m = note ? [esc(note)] : [];
+  const history = paymentHistory(x);
   if (!x.done && num(x.paid))
     m.push(
       esc(
@@ -31,13 +33,15 @@ function debtCard(id, x) {
       ),
     );
   if (x.due) m.push(x.done ? 'до ' + esc(shortDate(x.due)) : dueLabel(x.due));
+  if (history.length) m.push('История (' + history.length + ')');
   const amount = formatAmount(x.done ? num(x.sum) : rest(x), x.cur);
   const label = [x.t, x.done ? note : title, amount].filter(Boolean).join(', ');
   return `<div class="card${x.done ? ' done' : ''}" style="--c:${x.dir === 'in' ? 'var(--ok)' : 'var(--over)'}" data-mid="${esc(id)}">
     <div class="it">
-      <button class="ck" data-mck aria-label="${x.done ? 'Вернуть в список' : 'Закрыть долг'}: ${esc(label)}"><span></span></button>
-      <button class="tx" data-med><b>${esc(title)}</b>${m.length ? `<span class="meta">${m.join(' · ')}</span>` : ''}</button>
-      <span class="h ms">${esc(amount)}</span>
+      <button class="tx" data-med aria-label="Изменить долг и посмотреть историю: ${esc(label)}"><b>${esc(title)}</b>${m.length ? `<span class="meta">${m.join(' · ')}</span>` : ''}</button>
+      <button class="debt-pay" data-mck aria-label="${x.done ? 'Вернуть в список' : 'Записать оплату'}: ${esc(label)}">
+        <span class="h ms">${esc(amount)}</span><span>${x.done ? 'Вернуть' : 'Оплата'}</span>
+      </button>
     </div>
   </div>`;
 }
@@ -57,6 +61,7 @@ function groupCard({ key, name, entries, totals }, expanded) {
       </span>
       <span class="debt-totals">${amounts}</span>
     </summary>
+    ${entries.length > 1 ? `<button class="btn pay-action" data-pay-group="${esc(key)}" data-dir="${entries[0][1].dir}">${entries[0][1].dir === 'in' ? 'Получил' : 'Отдал'} одной суммой</button>` : ''}
     ${entries.map(([id, debt]) => debtCard(id, debt)).join('')}
   </details>`;
 }
@@ -104,4 +109,4 @@ function renderMoney() {
     : '';
 }
 
-export { renderMoney };
+export { renderMoney, debtDescription };

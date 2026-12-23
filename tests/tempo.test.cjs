@@ -25,6 +25,7 @@ async function app({
       querySelector,
       classList: { contains: () => false, add: noop, remove: noop, toggle: noop },
       setAttribute: noop,
+      focus: noop,
       addEventListener(name, fn) {
         this.events[name] = fn;
       },
@@ -42,6 +43,8 @@ async function app({
     window: { addEventListener: noop },
     location: { hash: '' },
     navigator: {},
+    matchMedia: () => ({ matches: false }),
+    confirm: () => true,
     history: {},
     scrollY: 0,
     document: {
@@ -432,6 +435,183 @@ test('Раскрытие показывает проекты, сроки, зам
   assert.match(a.$('#mdone').innerHTML, /data-mid="first"/);
   a.undo();
   assert.equal(a.debtGroups('in')[0].totals.USD, 250);
+});
+const debt = { t: 'Студия', dir: 'out', cur: 'USD', sum: 300, paid: 0, done: false };
+const submit = { preventDefault() {} };
+test('Одна сумма по человеку даёт предварительный расчёт, одну запись в хранилище и общую отмену', async () => {
+  const data = empty();
+  data.debts = {
+    a: { ...debt, n: 'Съёмка', o: 1 },
+    b: { ...debt, n: 'Монтаж', o: 2 },
+    c: { ...debt, sum: 250, o: 3 },
+    d: { ...debt, cur: 'BYN' },
+    e: { ...debt, dir: 'in' },
+    f: { ...debt, t: 'Прокат' },
+  };
+  const a = await app({ data });
+  const group = a.debtGroups('out')[0];
+  a.openPayment({ dir: 'out', key: group.key });
+  a.$('#payCurrency').value = 'USD';
+  a.$('#payAmount').value = '400';
+  a.$('#payDate').value = '2027-01-03';
+  a.$('#payAmount').events.input();
+  assert.match(a.$('#payPreview').innerHTML, /450 \$/);
+  assert.equal(a.dirty, 0);
+  a.$('#payForm').events.submit(submit);
+  assert.equal(a.dirty, 1);
+  const { a: first, b: second, c, d, e, f } = JSON.parse(a.storage['tempo-data']).debts;
+  assert.deepEqual([first.paid, second.paid, c.paid, d.paid, e.paid, f.paid], [300, 100, 0, 0, 0, 0]);
+  assert.equal(first.done, true);
+  assert.equal(second.done, false);
+  assert.equal(first.payments[0].id, second.payments[0].id);
+  assert.equal(second.payments[0].date, '2027-01-03');
+  assert.equal(second.payments[0].total, 400);
+  const uploaded = JSON.parse(a.storage['tempo-data']);
+  a.undo();
+  const merged = a.merge(a.database, uploaded);
+  assert.equal(merged.debts.a.done, false);
+  assert.equal(merged.debts.b.paid, 0);
+  assert.ok(merged.debts.a.payments[0].cancelled);
+  assert.equal(a.debtGroups('out')[0].totals.USD, 850);
+});
+test('Срок, затем порядок добавления, точная сумма в копейках и защита от переплаты', async () => {
+  const data = empty();
+  data.debts = {
+    last: { ...debt, o: 1 },
+    second: { ...debt, sum: 0.3, paid: 0.1, o: 4, due: '2027-01-22' },
+    first: { ...debt, sum: 0.1, o: 3, due: '2027-01-22' },
+  };
+  const a = await app({ data });
+  const rows = a.debtGroups('out')[0].entries;
+  const parts = a.allocatePayment(rows, 'USD', 0.3);
+  assert.equal(parts[0].id, 'first');
+  assert.equal(parts[1].id, 'second');
+  assert.equal(parts[1].amount, 0.2);
+  assert.equal(parts[1].remaining, 0);
+  for (const amount of [0, -5, 0.005, 300.31, Infinity, NaN])
+    assert.throws(() => a.allocatePayment(rows, 'USD', amount));
+  assert.ok(Number.isNaN(a.parseAmount('1,001')));
+  for (const d of ['', '2027-01-12', '2026-02-29']) assert.throws(() => a.recordPayment(debt, 10, d));
+});
+test('Частичный приход по двум проектам, полная оплата остатка, отмена и повторное открытие', async () => {
+  const data = empty();
+  const p = { name: 'Ролик', st: 'done', money: 'unpaid' };
+  data.projects = { one: p, two: { ...p, name: 'Постер' } };
+  data.debts = { a: { ...debt, dir: 'in', p: 'one' }, b: { ...debt, dir: 'in', p: 'two' } };
+  const a = await app({ data });
+  a.openPayment({ dir: 'in', key: a.debtGroups('in')[0].key });
+  a.$('#payAmount').value = '350,25';
+  a.$('#payForm').events.submit(submit);
+  assert.equal(a.projectsById.one.st, 'arch');
+  assert.equal(a.projectsById.two.money, 'half');
+  a.openPayment({ id: 'b' });
+  assert.equal(a.$('#payAmount').value, '249,75');
+  a.$('#payForm').events.submit(submit);
+  assert.equal(a.projectsById.two.st, 'arch');
+  assert.equal(a.debtsById.b.payments.length, 2);
+  a.reversePayment('b', a.debtsById.b.payments[1].id);
+  assert.equal(a.debtsById.b.paid, 50.25);
+  assert.equal(a.projectsById.two.st, 'done');
+  assert.equal(a.projectsById.two.money, 'half');
+  assert.equal(a.projectsById.one.st, 'arch');
+  const cancelled = JSON.parse(a.backupData());
+  a.undo();
+  assert.equal(a.merge(cancelled, a.database).debts.b.paid, 300);
+  assert.equal(a.projectsById.two.st, 'arch');
+});
+test('Правка долга сохраняет прошлые оплаты без вымышленных дат, включая закрытые долги', async () => {
+  const data = empty();
+  data.debts = { a: { ...debt, paid: 35 }, b: { ...debt, paid: 35, done: true } };
+  const a = await app({ data });
+  a.openDebt('a');
+  assert.match(a.$('#paymentRows').innerHTML, /без даты/);
+  assert.equal(a.$('#mc').disabled, true);
+  a.$('#ms').value = '30';
+  a.$('#mfm').events.submit(submit);
+  assert.ok(a.$('#merr').textContent);
+  assert.equal(a.dirty, 0);
+  a.$('#ms').value = '100';
+  a.$('#mn').value = 'Выезд';
+  a.$('#mfm').events.submit(submit);
+  assert.equal(a.debtsById.a.n, 'Выезд');
+  assert.equal(a.rest(a.debtsById.a), 65);
+  assert.equal(a.debtsById.a.payments[0].date, '');
+  a.openDebt('b');
+  a.$('#mfm').events.submit(submit);
+  assert.equal(a.debtsById.b.paid, 300);
+  a.reversePayment('b', 'prior-close');
+  assert.equal(a.debtsById.b.paid, 35);
+});
+test('Синхронизация объединяет разные оплаты и исключает повтор одного платежа и переплату', async () => {
+  const a = await app();
+  const p = { st: 'done', name: 'Проект', money: 'half' };
+  const x = { ...debt, dir: 'in', p: 'p' };
+  const next = (n, id) => ({
+    ...empty(),
+    projects: { p },
+    debts: { d: a.recordPayment(x, n, a.today, id) },
+  });
+  const phone = next(120, 'phone'),
+    tablet = next(180, 'tablet');
+  const merged = a.merge(phone, tablet);
+  assert.equal(merged.debts.d.paid, 300);
+  assert.equal(merged.projects.p.st, 'arch');
+  assert.equal(a.merge(merged, phone).debts.d.payments.length, 2);
+  assert.throws(() => a.merge(phone, next(190, 'other')));
+  const restored = a.restorePlan(JSON.parse(JSON.stringify(merged)));
+  assert.equal(restored.next.debts.d.payments.length, 2);
+  merged.debts.d.payments[0].date = '2027-02-31';
+  assert.throws(() => a.restorePlan(merged));
+});
+test('Изменение долга во время заполнения формы требует перепроверить сумму', async () => {
+  const a = await app({ data: { ...empty(), debts: { d: debt } } });
+  a.openPayment({ id: 'd' });
+  a.putDebt('d', { ...debt, sum: 310 });
+  a.$('#payForm').events.submit(submit);
+  assert.match(a.$('#payError').textContent, /изменились/);
+  assert.equal(a.debtsById.d.paid, 0);
+  a.openDebt('d');
+  a.putDebt('d', { ...debt, sum: 320 });
+  a.$('#mfm').events.submit(submit);
+  assert.match(a.$('#merr').textContent, /изменился/);
+  assert.equal(a.debtsById.d.sum, 320);
+});
+test('Общий платёж и его отмена проходят синхронизацию, в том числе после повторной загрузки', async () => {
+  let remote = {
+      ...empty(),
+      projects: { p: { name: 'Съёмка', money: 'unpaid', st: 'done' } },
+      debts: { d: { ...debt, dir: 'in', p: 'p' }, e: { ...debt, dir: 'in', p: 'p' } },
+    },
+    writes = 0;
+  const fetch = async (url, req) => {
+    if (req.method === 'GET') return response(remote);
+    remote = unpack(req);
+    writes++;
+    return response(remote);
+  };
+  const a = await app({ data: remote, fetch });
+  a.config.token = 'mock';
+  a.openPayment({ dir: 'in', key: a.debtGroups('in')[0].key });
+  a.$('#payFull').events.click();
+  a.$('#payForm').events.submit(submit);
+  await a.sync(true);
+  assert.equal(writes, 1);
+  assert.equal(remote.projects.p.st, 'arch');
+  assert.equal(remote.debts.d.payments[0].id, remote.debts.e.payments[0].id);
+  const b = await app({ fetch });
+  b.config.token = 'mock';
+  await b.sync(true);
+  assert.equal(b.debtsById.d.payments[0].amount, 300);
+  assert.equal(b.debtsById.e.done, true);
+  a.undo();
+  await a.sync(true);
+  assert.equal(writes, 2);
+  await b.sync(true);
+  assert.equal(b.debtTotals('in').USD, 600);
+  assert.equal(b.projectsById.p.st, 'done');
+  assert.equal(b.debtsById.d.payments[0].cancelled, true);
+  assert.equal(b.debtsById.e.payments[0].cancelled, true);
+  assert.equal(b.dirty, 0);
 });
 test('Кэш для работы без сети включает все модули и стили', () => {
   const sw = readFileSync(join(__dirname, '../sw.js'), 'utf8');

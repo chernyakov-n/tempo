@@ -1,6 +1,7 @@
 import { database, replaceData, persist } from './store.js';
 
 import { CUR, MD } from '../core/money.js';
+import { cents, withHistory } from '../core/payments.js';
 import { validDate, validTime, today, $ } from '../core/common.js';
 import { busy } from './sync.js';
 import { render } from '../ui/navigation.js';
@@ -34,8 +35,39 @@ function restorePlan(data) {
       if (x.tm && validTime(x.tm) === null) invalid();
       if (x.h && (!Number.isFinite(+x.h) || +x.h < 0 || +x.h > 10000)) invalid();
       if (x.s && (!Array.isArray(x.s) || x.s.some((z) => typeof z?.t !== 'string'))) invalid();
-      if (key === 'debts' && (!Object.hasOwn(CUR, x.cur) || !Object.hasOwn(MD, x.dir) || !(+x.sum > 0)))
-        invalid();
+      if (key === 'debts') {
+        if (
+          !Object.hasOwn(CUR, x.cur) ||
+          !Object.hasOwn(MD, x.dir) ||
+          !cents(x.sum) ||
+          cents(x.paid ?? 0) > cents(x.sum) ||
+          (x.n != null && typeof x.n !== 'string')
+        )
+          invalid();
+        if (x.payments !== undefined) {
+          if (!Array.isArray(x.payments)) invalid();
+          const ids = new Set();
+          for (const row of x.payments) {
+            if (
+              !record(row) ||
+              typeof row.id !== 'string' ||
+              !row.id ||
+              ids.has(row.id) ||
+              !Object.hasOwn(CUR, row.cur) ||
+              validDate(row.date) === null ||
+              (!row.date && !['prior', 'prior-close'].includes(row.id)) ||
+              !cents(row.amount) ||
+              (row.total != null && cents(row.total) < cents(row.amount)) ||
+              (row.cancelled != null && typeof row.cancelled !== 'boolean') ||
+              (row.revision != null && (!Number.isSafeInteger(row.revision) || row.revision < 0))
+            )
+              invalid();
+            ids.add(row.id);
+          }
+          const checked = withHistory(x, x.payments);
+          if (checked.paid !== x.paid || checked.done !== x.done) invalid();
+        }
+      }
       const restored = { ...x, u: Math.max(Date.now(), (next[key][id]?.u || 0) + 1) };
       if (key === 'projects' && restored.st === 'arch') restored.ar = today;
       next[key][id] = restored;

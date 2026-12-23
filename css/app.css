@@ -1236,13 +1236,105 @@ html.lock body {
   font-size: 15px;
   line-height: 1.35;
 }
-.debt-group .ck span {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
+#v-money [data-mid] .it {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding-inline-start: 8px;
 }
-.debt-group .ms {
-  margin-inline-start: 4px;
+.debt-pay {
+  background: none;
+  border: 0;
+  display: grid;
+  justify-items: end;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--okd);
+  padding: 3px 4px;
+}
+.debt-pay .ms {
+  color: var(--ink);
+  font-size: 16px;
+}
+.pay-action {
+  background: var(--soft);
+  display: block;
+  font-size: 14px;
+  width: 100%;
+  margin-top: 12px;
+}
+.debt-group .pay-action {
+  width: calc(100% - 28px);
+  margin: 0 14px 12px;
+}
+.pay-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pay-line > :last-child {
+  flex-shrink: 0;
+  text-align: end;
+}
+.pay-line .note {
+  margin: 0;
+}
+.pay-summary {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--soft);
+  margin: 12px 0;
+}
+.pay-summary b {
+  font-size: 17px;
+}
+.payment-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pay-right {
+  display: grid;
+  justify-items: end;
+}
+.pay-reverse {
+  border: none;
+  background: none;
+  color: var(--badd);
+  font-weight: 700;
+  font-size: 13px;
+  padding: 4px 0;
+  min-height: 36px;
+}
+.reversed b {
+  text-decoration: line-through;
+  color: var(--mute);
+}
+#paymentLog {
+  margin: 20px 0;
+}
+#paymentLog h3 {
+  font-size: 16px;
+  margin: 0;
+}
+#debtBalance {
+  color: var(--okd);
+  font-weight: 700;
+}
+#payRule,
+#lockedTerms {
+  margin-top: 12px;
+}
+#payForm input,
+#mfm input {
+  width: 100%;
+}
+#payAmount:read-only,
+#mpd:read-only {
+  background: var(--soft);
 }
 .md {
   margin-top: 8px;
@@ -1256,13 +1348,16 @@ html.lock body {
   font-size: 14px;
   color: var(--mute);
 }
-#mfm .f {
+#mfm .f,
+#payForm .f {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
-#mseg {
+#mseg,
+#payMode {
   display: flex;
 }
-#mseg button {
+#mseg button,
+#payMode button {
   flex: 1;
   padding: 0 6px;
   font-size: 15px;

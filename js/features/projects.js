@@ -1,14 +1,9 @@
 import { onClose, show, focusPC, close, toast } from '../ui/dialogs.js';
-import {
-  projectsById,
-  newProject,
-  putProject,
-  rebuild,
-  database,
-  debtsById,
-  putDebt,
-} from '../data/store.js';
-import { $, today } from '../core/common.js';
+import { projectsById, newProject, putProject, rebuild, database, debtsById } from '../data/store.js';
+import { $, today, iso } from '../core/common.js';
+import { rest } from '../core/money.js';
+import { recordPayment } from '../core/payments.js';
+import { saveDebts } from './payments.js';
 import {
   settle,
   owed,
@@ -142,13 +137,13 @@ $('#pml').addEventListener('click', (e) => {
     undoP(`«${p.name}» в архиве на ${KEEP} дней`, updateProject(id, { st: 'arch', ar: today }));
   if (a === 'wipe') undoP(`«${p.name}» удалён навсегда`, deleteProject(id));
   if (a === 'paid') {
-    const bk = [];
-    for (const [k, x] of Object.entries(debtsById))
-      if (x.p === id && x.dir === 'in' && !x.done) {
-        bk.push(() => putDebt(k, x));
-        putDebt(k, { ...x, done: true });
-      }
-    bk.push(updateProject(id, { money: 'paid' }));
+    const date = iso(new Date());
+    const changes = Object.entries(debtsById)
+      .filter(([, x]) => x.p === id && x.dir === 'in' && !x.done)
+      .map(([k, x]) => [k, recordPayment(x, rest(x), date)]);
+    if (changes.length)
+      return saveDebts(changes, `«${p.name}» оплачен` + (p.st === 'done' ? ', проект в архиве' : ''));
+    const bk = [updateProject(id, { money: 'paid' })];
     const r = settle(id);
     if (r) bk.push(r.back);
     undoP(`«${p.name}»: оплачено` + (r ? ', проект в архиве' : ''), () => bk.reverse().forEach((f) => f()));

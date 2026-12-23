@@ -248,9 +248,23 @@
             ><input id="mpd" inputmode="decimal" autocomplete="off" placeholder="0"
           /></label>
           <label>Вернуть до<input type="date" id="mdue" /></label>
+          <label id="initialDateField" class="w" hidden
+            >Дата расчёта<input id="initialDate" type="date"
+          /></label>
           <label class="w">За что<input id="mn" autocomplete="off" /></label>
           <label class="w">Проект<select id="mpr"></select></label>
         </div>
+        <p id="lockedTerms" class="note" hidden>
+          Пока есть платежи, валюта и направление долга сохраняются.
+        </p>
+        <section id="paymentLog" hidden>
+          <div class="pay-line">
+            <h3>История оплат</h3>
+            <span id="debtBalance"></span>
+          </div>
+          <div id="paymentRows"></div>
+          <button type="button" class="btn pay-action" id="payFromEditor">Записать оплату</button>
+        </section>
         <p class="merr" id="merr" role="alert"></p>
         <div class="acts">
           <button type="button" class="del" id="mx">Удалить</button
@@ -258,6 +272,42 @@
             ><button type="button" class="btn" id="mc2">Отмена</button
             ><button class="btn main">Сохранить</button></span
           >
+        </div>
+      </form>
+    </div>
+    <div class="ov" id="payDialog">
+      <form class="sheet" id="payForm" role="dialog" aria-labelledby="payTitle" novalidate>
+        <div class="shh">
+          <h2 id="payTitle">Записать оплату</h2>
+          <button type="button" class="x" data-close aria-label="Закрыть">×</button>
+        </div>
+        <div class="pay-line pay-summary">
+          <div>
+            <b id="payName"></b>
+            <p class="note" id="payScope"></p>
+          </div>
+          <b id="payBalance"></b>
+        </div>
+        <div class="seg" id="payMode" role="group" aria-label="Вид оплаты">
+          <button type="button" id="payFull">Полная оплата</button>
+          <button type="button" id="payPartial">Частичная оплата</button>
+        </div>
+        <div class="f">
+          <label class="w" id="payCurrencyField">Валюта платежа<select id="payCurrency"></select></label>
+          <label
+            ><span id="payAmountLabel">Сумма</span
+            ><input id="payAmount" placeholder="0,00" inputmode="decimal" autocomplete="off"
+          /></label>
+          <label>Дата расчёта<input type="date" id="payDate" required /></label>
+        </div>
+        <p class="note" id="payRule">
+          Сначала долги с ближайшим сроком, затем без срока по порядку добавления.
+        </p>
+        <p class="merr" role="alert" id="payError"></p>
+        <div id="payPreview" aria-live="polite"></div>
+        <div class="acts">
+          <button type="button" class="btn" data-close>Отмена</button>
+          <button class="btn main" id="paySubmit">Записать</button>
         </div>
       </form>
     </div>

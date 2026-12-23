@@ -13,7 +13,8 @@ const formatAmount = (n, c) =>
   n.toLocaleString('ru-RU', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })) +
   ' ' +
   (CUR[c] || c || '');
-const rest = (x) => Math.max(0, num(x.sum) - num(x.paid));
+const rest = (x) =>
+  x.done ? 0 : Math.max(0, Math.round(num(x.sum) * 100) - Math.round(num(x.paid) * 100)) / 100;
 const openDebts = (d) =>
   Object.entries(debtsById)
     .filter(([, x]) => !x.done && x.dir === d)
@@ -47,7 +48,11 @@ const dueDebtCount = () =>
   Object.values(debtsById).filter((x) => !x.done && x.due && x.due <= today).length;
 const parseAmount = (v) => {
   const t = v.replace(/[\s\u00a0]/g, '').replace(',', '.');
-  return t === '' ? 0 : /^\d+(\.\d+)?$/.test(t) ? Math.round(+t * 100) / 100 : NaN;
+  return t === ''
+    ? 0
+    : /^\d+(\.\d{1,2})?$/.test(t) && Number.isSafeInteger(Math.round(+t * 100))
+      ? +t
+      : NaN;
 };
 
 export {

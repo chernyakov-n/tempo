@@ -1,3 +1,5 @@
+import { mergePayments, projectAfterPayments } from '../core/payments.js';
+
 const b64e = (s) => {
   const b = new TextEncoder().encode(s);
   let r = '';
@@ -36,6 +38,7 @@ async function gh(target, method, body) {
   return r.json();
 }
 function merge(a, b) {
+  const affected = new Set();
   const o = {
     v: 1,
     meta: ((a.meta || {}).u || 0) >= ((b.meta || {}).u || 0) ? a.meta : b.meta,
@@ -50,7 +53,23 @@ function merge(a, b) {
       const x = A[id],
         y = debtsById[id];
       o[c][id] = !x ? y : !y ? x : mergeObj(x, y);
+      if (c === 'debts' && x && y && !x.del && !y.del) {
+        const debt = mergePayments(x, y, o[c][id]);
+        o[c][id] = debt;
+        if (
+          debt.dir === 'in' &&
+          debt.p &&
+          debt.payments?.length &&
+          (x.paid !== y.paid || x.done !== y.done || debt.paid !== x.paid)
+        )
+          affected.add(debt.p);
+      }
     }
+  }
+  // Два устройства могли независимо погасить разные части одного проекта.
+  for (const id of affected) {
+    const p = o.projects[id];
+    if (p && !p.del) o.projects[id] = projectAfterPayments(p, o.debts, id);
   }
   return o;
 }

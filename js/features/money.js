@@ -1,20 +1,44 @@
-import { $, esc, num } from '../core/common.js';
-import { MD, openDebts, parseAmount } from '../core/money.js';
-import {
-  debtsById,
-  storage,
-  projectsById,
-  putDebt,
-  putProject,
-  deleteDebt,
-  rebuild,
-} from '../data/store.js';
+import { $, esc, num, iso } from '../core/common.js';
+import { MD, rest, formatAmount, parseAmount } from '../core/money.js';
+import { paymentHistory, recordPayment, withHistory } from '../core/payments.js';
+import { debtsById, storage, projectsById, putDebt, deleteDebt } from '../data/store.js';
 import { show, focusPC, onClose, toast, close } from '../ui/dialogs.js';
-import { pendingMoney, settle } from '../core/projects.js';
 import { render } from '../ui/navigation.js';
+import { saveDebt, openPayment, reversePayment, historyRows } from './payments.js';
 
 let currentDebt = null,
-  debtDirection = 'in';
+  debtDirection = 'in',
+  snapshot,
+  originalFields;
+function fields() {
+  return JSON.stringify([
+    debtDirection,
+    ...['#mw', '#ms', '#mc', '#mdue', '#mpr', '#mn'].map((key) => $(key).value),
+  ]);
+}
+function editorReady(changingPayment = false) {
+  if (!currentDebt) return !changingPayment;
+  if (snapshot !== JSON.stringify(debtsById[currentDebt])) {
+    $('#merr').textContent = 'Долг изменился. Открой его заново и проверь остаток.';
+    return false;
+  }
+  if (changingPayment && fields() !== originalFields) {
+    $('#merr').textContent = 'Сначала сохрани изменения долга.';
+    return false;
+  }
+  return true;
+}
+function showBalance() {
+  const debt = debtsById[currentDebt];
+  if (!debt) return;
+  const sum = parseAmount($('#ms').value),
+    paid = debt.done ? num(debt.sum) : num(debt.paid);
+  const balance = $('#debtBalance');
+  if (!(sum > 0) || sum < paid) balance.textContent = 'Проверь сумму';
+  else
+    balance.textContent =
+      sum === paid ? 'Оплачен' : 'Остаток ' + formatAmount(rest({ sum, paid }), $('#mc').value);
+}
 function selectDirection(d) {
   debtDirection = d;
   document.querySelectorAll('#mseg [data-md]').forEach((b) => {
@@ -60,60 +84,48 @@ function openDebt(id, pre = {}) {
   $('#mw').value = x.t || '';
   $('#ms').value = s(x.sum);
   $('#mc').value = x.cur || '';
-  $('#mpd').value = s(x.paid);
+  const payments = id ? paymentHistory(x) : [];
+  const locked = payments.some((p) => !p.cancelled);
+  $('#mpd').readOnly = !!id;
+  $('#mpd').value = s(x.done ? x.sum : x.paid);
+  $('#mc').disabled = locked;
+  document.querySelectorAll('#mseg [data-md]').forEach((b) => (b.disabled = locked));
+  $('#lockedTerms').hidden = !locked;
+  $('#initialDate').max = $('#initialDate').value = iso(new Date());
+  $('#initialDateField').hidden = !!id || !x.paid;
+  $('#paymentLog').hidden = !id;
+  $('#paymentRows').innerHTML = id ? historyRows(x) : '';
+  $('#payFromEditor').hidden = !!x.done;
+  if (id) showBalance();
   $('#mdue').value = x.due || '';
   $('#mpr').value = projectsById[x.p] ? x.p : '';
   $('#mn').value = x.n || '';
   $('#mx').hidden = !id;
   $('#mx').textContent = 'Удалить';
+  snapshot = JSON.stringify(x);
+  originalFields = fields();
   show('#mov');
   if (!id) focusPC('#mw');
 }
 onClose(() => (currentDebt = null));
-/* закрыли последний долг по проекту — проект становится оплаченным */
-function saveDebt(id, x, msg) {
-  const old = debtsById[id] ? { ...debtsById[id] } : null,
-    p = projectsById[x.p],
-    op = p ? { ...p } : null;
-  putDebt(id, x);
-  const paid =
-    x.dir === 'in' &&
-    x.done &&
-    !old?.done &&
-    p &&
-    ['unpaid', 'half'].includes(p.money) &&
-    !openDebts('in').some(([, y]) => y.p === x.p);
-  const openTask = p && x.dir === 'in' && !x.done;
-  const returned = openTask && p.st === 'arch';
-  if (paid) putProject(x.p, { ...p, money: 'paid' });
-  if (openTask) {
-    const money = pendingMoney(x.p);
-    if (returned || money !== p.money)
-      putProject(x.p, { ...p, money, ...(returned ? { st: 'done', ar: '' } : {}) });
-  }
-  const st = settle(x.p),
-    changed = p && projectsById[x.p] !== p;
-  render();
-  toast(
-    msg +
-      (st
-        ? '. ' + st.msg
-        : returned
-          ? '. Проект снова ждёт оплаты'
-          : paid
-            ? '. Проект отмечен оплаченным'
-            : ''),
-    () => {
-      old ? putDebt(id, old) : deleteDebt(id);
-      if (changed) putProject(x.p, op);
-      rebuild();
-      render();
-    },
-  );
-}
+$('#ms').addEventListener('input', showBalance);
+$('#mc').addEventListener('change', showBalance);
+$('#mpd').addEventListener('input', () => {
+  $('#initialDateField').hidden = !!currentDebt || !(parseAmount($('#mpd').value) > 0);
+});
+$('#payFromEditor').addEventListener('click', () => {
+  if (!editorReady(true)) return;
+  const id = currentDebt;
+  close();
+  openPayment({ id });
+});
+$('#paymentRows').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-reverse]');
+  if (b && editorReady(true)) reversePayment(currentDebt, b.dataset.reverse);
+});
 $('#mseg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-md]');
-  if (b) selectDirection(b.dataset.md);
+  if (b && !b.disabled) selectDirection(b.dataset.md);
 });
 $('#mc2').addEventListener('click', () => close());
 $('#mov').addEventListener('click', (e) => {
@@ -121,9 +133,11 @@ $('#mov').addEventListener('click', (e) => {
 });
 $('#mfm').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (!editorReady()) return;
+  const o = currentDebt ? debtsById[currentDebt] : {};
   const t = $('#mw').value.trim(),
     sum = parseAmount($('#ms').value),
-    paid = parseAmount($('#mpd').value),
+    paid = currentDebt ? (o.done ? num(o.sum) : num(o.paid)) : parseAmount($('#mpd').value),
     cur = $('#mc').value;
   const er = !t
     ? 'Напиши, кто или кому.'
@@ -138,27 +152,35 @@ $('#mfm').addEventListener('submit', (e) => {
             : '';
   $('#merr').textContent = er;
   if (er) return;
-  const o = currentDebt ? debtsById[currentDebt] || {} : {},
-    done = paid >= sum || (!!o.done && num(o.paid) === paid && num(o.sum) === sum);
   const x = {
     ...o,
     t,
     dir: debtDirection,
     sum,
     cur,
-    paid,
     due: $('#mdue').value,
     p: $('#mpr').value,
     n: $('#mn').value.trim(),
-    done,
     o: o.o ?? Math.max(0, ...Object.values(debtsById).map((y) => y.o || 0)) + 1,
   };
+  let next;
+  try {
+    next = currentDebt
+      ? withHistory(x, paymentHistory(o))
+      : paid > 0
+        ? recordPayment(x, paid, $('#initialDate').value)
+        : withHistory(x, []);
+  } catch (e) {
+    $('#merr').textContent = e.message;
+    return;
+  }
   const id = currentDebt || 'd' + Date.now().toString(36);
   storage.set('tempo-cur', cur);
   close();
-  saveDebt(id, x, done && !o.done ? 'Долг закрыт: ' + t : 'Сохранено: ' + t);
+  saveDebt(id, next, next.done && !o.done ? 'Долг закрыт: ' + t : 'Сохранено: ' + t);
 });
 $('#mx').addEventListener('click', () => {
+  if (!currentDebt || !editorReady()) return;
   if ($('#mx').textContent === 'Удалить') {
     $('#mx').textContent = 'Точно удалить?';
     return;
@@ -174,6 +196,11 @@ $('#mx').addEventListener('click', () => {
   });
 });
 $('#v-money').addEventListener('click', (e) => {
+  const group = e.target.closest('[data-pay-group]');
+  if (group) {
+    openPayment({ key: group.dataset.payGroup, dir: group.dataset.dir });
+    return;
+  }
   const mp = e.target.closest('[data-mp]');
   if (mp) {
     const p = projectsById[mp.dataset.mp];
@@ -185,13 +212,12 @@ $('#v-money').addEventListener('click', (e) => {
   const id = r.dataset.mid,
     x = debtsById[id];
   if (!x) return;
-  if (e.target.closest('[data-mck]'))
-    saveDebt(
-      id,
-      { ...x, done: !x.done, paid: x.done && num(x.paid) >= num(x.sum) ? 0 : x.paid },
-      x.done ? 'Снова в списке: ' + x.t : 'Долг закрыт: ' + x.t,
-    );
-  else openDebt(id);
+  if (!e.target.closest('[data-mck]')) return openDebt(id);
+  if (!x.done) return openPayment({ id });
+  const last = paymentHistory(x)
+    .filter((p) => !p.cancelled)
+    .at(-1);
+  if (last) reversePayment(id, last.id);
 });
 
-export { openDebt, saveDebt };
+export { openDebt };
