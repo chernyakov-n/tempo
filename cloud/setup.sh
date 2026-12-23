@@ -29,8 +29,8 @@ printf 'add-generic-password -U -a tempo -s tempo-agent -w "%s/#%s"\n' "$url" "$
 
 echo "3/3 Проверяю связь (новый адрес может просыпаться пару минут)"
 ok=
-for _ in $(seq 1 24); do
-  if printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -s -m 8 -K - "$url/" | grep -q '"ok":true'; then ok=1; break; fi
+for _ in $(seq 1 12); do
+  if printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -s -m 20 -K - "$url/" | grep -q '"ok":true'; then ok=1; break; fi
   sleep 5
 done
 [ -n "$ok" ] || { echo "Программа запущена, но пока не отвечает. Запусти эту же команду ещё раз через пару минут."; exit 1; }
