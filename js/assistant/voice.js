@@ -2,7 +2,7 @@ import { renderCommandBar, runAgent } from './preview.js';
 import { localRun } from './local.js';
 import { $ } from '../core/common.js';
 import { nativeBridge, notifyNative } from '../data/store.js';
-import { groqEnabled, voiceKey } from './groq.js';
+import { agentEnabled, voiceKey } from './groq.js';
 
 /* голос: Whisper по ключу OpenAI, иначе встроенное распознавание */
 let rec = null,
@@ -174,7 +174,7 @@ $('#qa').addEventListener('submit', (e) => {
   const text = $('#qi').value.trim();
   if (!text) return;
   vmute = nv;
-  if (groqEnabled()) runAgent(text);
+  if (agentEnabled()) runAgent(text);
   else localRun(text);
 });
 

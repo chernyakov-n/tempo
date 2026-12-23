@@ -15,6 +15,7 @@ import { show, close } from '../ui/dialogs.js';
 import { busy, stopAuto, sync } from '../data/sync.js';
 import { gh, b64d } from '../data/github.js';
 import { AG, withoutApi, validKey } from '../assistant/groq.js';
+import { cloudLink, checkCloud } from '../assistant/cloud.js';
 import { micUI } from '../assistant/voice.js';
 import { render } from '../ui/navigation.js';
 
@@ -105,12 +106,22 @@ $('#stest').addEventListener('click', async () => {
       $('#sst').textContent = 'GitHub: ' + e.message + '.';
     }
   if (local) {
-    $('#sst').textContent += ' Включён режим без API. Groq отключён.';
+    $('#sst').textContent += ' Включён режим без API. Агент и Groq отключены.';
     return;
   }
   if (!validKey(candidate.oai)) {
     $('#sst').textContent +=
-      ' Нет действительного формата ключа. Включи режим без API или введи полный ключ.';
+      ' Нет действительного формата ключа. Включи режим без API или вставь ссылку агента либо ключ целиком.';
+    return;
+  }
+  const cloud = cloudLink(candidate.oai);
+  if (cloud) {
+    try {
+      await checkCloud(cloud);
+      $('#sst').textContent += ' Облако на связи, агент готов.';
+    } catch (e) {
+      $('#sst').textContent += ' Облако: ' + e.message + '.';
+    }
     return;
   }
   if (candidate.oai.startsWith('sk-')) {
@@ -141,7 +152,7 @@ $('#sfm').addEventListener('submit', (e) => {
     next = readS(),
     status = $('#sst');
   if (!$('#noApi').checked && !validKey(next.oai)) {
-    status.textContent = 'Укажи полный ключ gsk_… или sk-… либо включи режим без API.';
+    status.textContent = 'Вставь ссылку агента целиком, ключ gsk_… или sk-… либо включи режим без API.';
     return;
   }
   if (busy) {

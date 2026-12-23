@@ -17,7 +17,7 @@ import { show, close, toast, onClose } from '../ui/dialogs.js';
 import { track } from '../core/projects.js';
 import { render } from '../ui/navigation.js';
 import { sync } from '../data/sync.js';
-import { groqEnabled, requestGroq } from './groq.js';
+import { agentEnabled, cloudEnabled, requestAgent } from './groq.js';
 import { openTask } from '../features/tasks.js';
 import { parse } from './parse.js';
 
@@ -214,12 +214,12 @@ $('#aov').addEventListener('click', (e) => {
 });
 const QH = $('#qs').textContent,
   qhint = () =>
-    groqEnabled()
+    agentEnabled()
       ? 'Скажи, что поменять: «перенеси смету на пятницу, монтаж отметь готовым». Покажу правки, ты подтвердишь.'
       : QH;
 function renderCommandBar() {
-  $('#qb').textContent = groqEnabled() ? 'Отправить' : 'Разобрать';
-  $('#qi').placeholder = groqEnabled() ? 'Что поменять?' : 'Задача или команда…';
+  $('#qb').textContent = agentEnabled() ? 'Отправить' : 'Разобрать';
+  $('#qi').placeholder = agentEnabled() ? 'Что поменять?' : 'Задача или команда…';
   $('#qs').textContent = qhint();
 }
 onClose(cancelPlan);
@@ -237,8 +237,9 @@ async function runAgent(text) {
   $('#qb').disabled = $('#qi').readOnly = true;
   $('#qs').textContent = 'Думаю…';
   try {
-    const c = agentContext(),
-      o = await requestGroq(text, c),
+    // в облако уходит то же, что в ручной обмен: без поля заказчика
+    const c = agentContext(!cloudEnabled()),
+      o = await requestAgent(text, c),
       pl = validatePlan(o, c);
     $('#qi').value = '';
     $('#qi').blur();

@@ -1,0 +1,107 @@
+// Облачная часть агента «Темпа»: пароль → модель Cloudflare → JSON с правками.
+// Ничего не хранит и не пишет в журнал. Сами правки проверяет и показывает приложение.
+import { AGS, AGSCH } from '../js/assistant/prompt.js';
+
+const MODEL = '@cf/openai/gpt-oss-120b';
+const MAX = 80000; // символов во всём запросе
+
+const headers = {
+  'Access-Control-Allow-Origin': '*', // доступ закрыт паролем, куки не используются
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Max-Age': '86400',
+  'Cache-Control': 'no-store',
+};
+const send = (body, status = 200) => Response.json(body, { status, headers });
+const fail = (error, status) => send({ error }, status);
+
+/* сравнение без подсказок по времени: сверяем отпечатки одинаковой длины */
+async function same(a, b) {
+  const hash = async (s) =>
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const [x, y] = await Promise.all([hash(a), hash(b)]);
+  return x.reduce((d, v, i) => d | (v ^ y[i]), 0) === 0;
+}
+
+/* у моделей Cloudflare разные обёртки ответа */
+function answer(r) {
+  const h = r?.choices?.[0];
+  if (h?.finish_reason === 'length') return { long: true };
+  let v = h?.message?.content ?? r?.response;
+  if (typeof v === 'string') {
+    const from = v.indexOf('{'),
+      to = v.lastIndexOf('}');
+    try {
+      v = JSON.parse(v.slice(from, to + 1));
+    } catch {
+      v = null;
+    }
+  }
+  return v && typeof v === 'object' && Array.isArray(v.ops) ? { plan: v } : {};
+}
+
+async function ask(env, user) {
+  const run = (system, extra) =>
+    env.AI.run(MODEL, {
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+      max_tokens: 4000,
+      temperature: 0.2,
+      ...extra,
+    });
+  let first;
+  try {
+    first = answer(
+      await run(AGS, {
+        response_format: { type: 'json_schema', json_schema: { name: 'plan', strict: true, schema: AGSCH } },
+      }),
+    );
+  } catch (e) {
+    if (reason(e)) throw e;
+    first = {};
+  }
+  if (first.plan || first.long) return first;
+  // схему модель не приняла: повторяем, описав её словами
+  return answer(await run(AGS + '\nСхема JSON: ' + JSON.stringify(AGSCH)));
+}
+/* ошибки, при которых повтор не поможет */
+function reason(e) {
+  const m = String(e?.message || e);
+  if (/3036|daily free allocation/i.test(m)) return 'limit';
+  if (/3040|3007|3008|capacity|timeout/i.test(m)) return 'busy';
+  if (/3006|too large/i.test(m)) return 'large';
+  return '';
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    const ip = request.headers.get('CF-Connecting-IP') || 'none';
+    if (env.LIMIT && !(await env.LIMIT.limit({ key: ip })).success) return fail('often', 429);
+    if (!env.AGENT_KEY) return fail('setup', 503);
+    const key = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
+    if (!(await same(key, env.AGENT_KEY))) return fail('key', 401);
+    if (request.method === 'GET') return send({ ok: true });
+    if (request.method !== 'POST') return fail('method', 405);
+
+    const raw = await request.text();
+    if (raw.length > MAX) return fail('large', 413);
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {}
+    if (typeof body?.text !== 'string' || !body.text.trim() || typeof body.context !== 'string')
+      return fail('request', 400);
+
+    try {
+      const r = await ask(env, body.context + '\n\nФраза пользователя: ' + body.text);
+      if (r.long) return fail('long', 502);
+      return r.plan ? send({ reply: r.plan.reply, ops: r.plan.ops }) : fail('unclear', 502);
+    } catch (e) {
+      const why = reason(e);
+      return fail(why || 'model', why === 'limit' || why === 'busy' ? 429 : why === 'large' ? 413 : 502);
+    }
+  },
+};

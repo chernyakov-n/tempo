@@ -1,0 +1,10 @@
+{
+  // Пароль AGENT_KEY сюда не писать: он хранится в секретах Cloudflare, его ставит setup.sh
+  "name": "tempo-agent",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ai": { "binding": "AI" },
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "7301", "simple": { "limit": 15, "period": 60 } }]
+}

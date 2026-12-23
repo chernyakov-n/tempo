@@ -30,6 +30,7 @@ async function app({
       setAttribute: noop,
       focus: noop,
       select: noop,
+      blur: noop,
       addEventListener(name, fn) {
         this.events[name] = fn;
       },
@@ -68,6 +69,7 @@ async function app({
     clearTimeout: noop,
     localStorage: { getItem: (k) => storage[k] ?? null, setItem: (k, v) => (storage[k] = v) },
     fetch,
+    AbortController,
     TextEncoder,
     TextDecoder,
     atob,
@@ -542,11 +544,92 @@ test('Режим без API отключает Groq и голосовой API д
   assert.equal(a.voiceKey(), '');
   assert.equal(a.groqEnabled(), false);
   await a.$('#stest').events.click();
-  assert.match(a.$('#sst').textContent, /Groq отключён/);
+  assert.match(a.$('#sst').textContent, /Groq отключены/);
   a.$('#noApi').checked = false;
   a.$('#sw').value = 'bad';
   await a.$('#stest').events.click();
   assert.match(a.$('#sst').textContent, /формата ключа/);
+});
+const LINK = 'https://tempo-agent.test.workers.dev/#' + 'k'.repeat(48);
+test('Агент в облаке: запрос с паролем в заголовке, без заказчиков, заметок и долгов', async () => {
+  const data = empty();
+  data.projects.p = { name: 'Проект', client: 'hidden-client' };
+  data.items.a = { t: 'Смета', p: 'p', n: 'hidden-note' };
+  data.debts.d = { t: 'hidden-debt', sum: 789, dir: 'in' };
+  const sent = [];
+  let reply = { status: 200, body: { reply: 'ок', ops: [{ op: 'update', ref: 't1', done: 'yes', fact: 2 }] } };
+  const a = await app({
+    data,
+    fetch: async (url, init) => {
+      sent.push([url, init]);
+      return { ok: reply.status === 200, status: reply.status, json: async () => reply.body };
+    },
+  });
+  a.state.config.oai = LINK;
+  assert.equal(a.agentEnabled(), true);
+  assert.equal(a.voiceKey(), '');
+  await a.runAgent('закрой смету, ушло 2 часа');
+  const [url, init] = sent[0];
+  assert.equal(url, 'https://tempo-agent.test.workers.dev/');
+  assert.equal(init.headers.Authorization, 'Bearer ' + 'k'.repeat(48));
+  assert.ok(!init.body.includes('hidden-') && !init.body.includes('kkkk'));
+  assert.equal(a.state.activeItems.a.done, undefined);
+  a.applyPlan();
+  assert.equal(a.state.activeItems.a.done, true);
+  assert.equal(a.state.activeItems.a.f, 2);
+  reply = { status: 429, body: { error: 'limit' } };
+  await a.runAgent('закрой смету');
+  assert.match(a.$('#qs').innerHTML, /лимит на сегодня исчерпан/);
+  for (const bad of [LINK.replace('https', 'http'), LINK.replace('workers.dev', 'example.com'), LINK.slice(0, 50), 'https://x.workers.dev.evil.com/#' + 'k'.repeat(48)])
+    assert.equal(a.cloudLink(bad), null, bad);
+});
+test('Облачная программа: пароль, лимиты, разные ответы модели', async () => {
+  const worker = (await import('../cloud/worker.js')).default;
+  const KEY = 'k'.repeat(48);
+  const plan = { reply: 'ок', ops: [] };
+  const call = async (run, { key = KEY, method = 'POST', body = { text: 'x', context: 'y' }, env = {} } = {}) => {
+    const calls = [];
+    const r = await worker.fetch(
+      new Request('https://a.workers.dev/', {
+        method,
+        headers: { Authorization: 'Bearer ' + key },
+        ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
+      }),
+      {
+        AGENT_KEY: KEY,
+        AI: { run: async (m, o) => (calls.push(o), run(calls.length)) },
+        ...env,
+      },
+    );
+    return { status: r.status, calls: calls.length, body: r.status === 204 ? null : await r.json() };
+  };
+  const never = () => assert.fail('модель вызвана без пароля');
+  assert.equal((await call(never, { key: 'bad' })).status, 401);
+  assert.equal((await call(never, { env: { AGENT_KEY: '' }, key: '' })).body.error, 'setup');
+  assert.equal((await call(never, { env: { LIMIT: { limit: async () => ({ success: false }) } } })).body.error, 'often');
+  assert.deepEqual((await call(never, { method: 'GET' })).body, { ok: true });
+  assert.equal((await call(never, { method: 'OPTIONS' })).status, 204);
+  assert.equal((await call(never, { body: { text: 1 } })).status, 400);
+  assert.equal((await call(never, { body: { text: 'x', context: 'y'.repeat(90000) } })).status, 413);
+  for (const out of [
+    { response: plan },
+    { response: JSON.stringify(plan) },
+    { choices: [{ message: { content: '```json\n' + JSON.stringify(plan) + '\n```' } }] },
+  ])
+    assert.deepEqual((await call(() => out)).body, plan);
+  // схему не приняли — второй заход без неё
+  const retry = await call((n) => {
+    if (n === 1) throw Error('5004: Invalid data');
+    return { response: plan };
+  });
+  assert.equal(retry.calls, 2);
+  assert.deepEqual(retry.body, plan);
+  const limit = await call(() => {
+    throw Error('3036: You have used up your daily free allocation of 10,000 neurons.');
+  });
+  assert.deepEqual([limit.status, limit.calls, limit.body.error], [429, 1, 'limit']);
+  assert.equal((await call(() => ({ response: 'не знаю' }))).body.error, 'unclear');
+  assert.equal((await call(() => ({ choices: [{ finish_reason: 'length', message: {} }] }))).body.error, 'long');
 });
 test('Остатки по людям считаются отдельно для каждой валюты и направления', async () => {
   const data = empty();
