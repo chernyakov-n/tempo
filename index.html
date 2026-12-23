@@ -345,17 +345,26 @@
           <h2 id="chatTitle">С ChatGPT без API</h2>
           <button type="button" class="x" data-close aria-label="Закрыть">×</button>
         </div>
+        <div class="seg" id="chatMode" role="group" aria-label="Что передать ChatGPT">
+          <button type="button" id="chatPlan" aria-pressed="true" class="on">Мой план</button>
+          <button type="button" id="chatApp" aria-pressed="false">О приложении</button>
+        </div>
         <div class="f">
-          <p class="note">
-            Скопируй запрос в обычный чат ChatGPT. В тексте есть названия задач, подпункты, проекты и
-            календарь. Проверь их перед отправкой. Заметки, долги и ключи не включены.
+          <p class="note" id="chatPlanHint">
+            В запросе уже есть правила планирования, твоя команда, задачи, подпункты, проекты и календарь.
+            Проверь текст перед отправкой. Заметки, долги и ключи не добавляются.
+          </p>
+          <p class="note" id="chatAppHint" hidden>
+            Вставь памятку в новый чат и допиши, что хочешь изменить в «Темпе». Личные задачи, долги и текст
+            команды в неё не входят. Ответ в приложение вставлять не нужно.
           </p>
           <label class="w"
-            >1. Запрос с планом<textarea id="chatPrompt" readonly rows="4" spellcheck="false"></textarea>
+            ><span id="chatLabel">1. Запрос с планом</span
+            ><textarea id="chatPrompt" readonly rows="4" spellcheck="false"></textarea>
           </label>
           <button id="chatCopy" type="button" class="btn w">Скопировать запрос</button>
           <button id="chatPaste" type="button" class="btn w">Вставить ответ</button>
-          <label class="w"
+          <label class="w" id="chatAnswer"
             >2. Ответ ChatGPT<textarea
               id="chatResponse"
               rows="5"
@@ -368,7 +377,8 @@
         <div class="acts">
           <a class="lnk" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer"
             >Открыть ChatGPT ↗</a
-          ><button type="submit" class="btn main">Проверить правки</button>
+          ><button type="submit" class="btn main" id="chatCheck">Проверить правки</button>
+          <button type="button" class="btn" id="chatDone" data-close hidden>Закрыть</button>
         </div>
       </form>
     </div>

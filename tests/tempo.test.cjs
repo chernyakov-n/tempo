@@ -9,6 +9,9 @@ const empty = () => ({ v: 1, meta: {}, projects: {}, items: {}, debts: {} });
 async function app({
   date = '2027-01-11',
   data = empty(),
+  clipboard,
+  bridge,
+  page = {},
   fetch = () => {
     throw Error('Неожиданный сетевой запрос');
   },
@@ -26,6 +29,7 @@ async function app({
       classList: { contains: () => false, add: noop, remove: noop, toggle: noop },
       setAttribute: noop,
       focus: noop,
+      select: noop,
       addEventListener(name, fn) {
         this.events[name] = fn;
       },
@@ -40,9 +44,10 @@ async function app({
     }
   }
   const context = {
-    window: { addEventListener: noop },
-    location: { hash: '' },
-    navigator: {},
+    window: { addEventListener: noop, webkit: bridge && { messageHandlers: { tempo: bridge } } },
+    location: { hash: '', ...page },
+    navigator: { clipboard },
+    crypto: require('node:crypto').webcrypto,
     matchMedia: () => ({ matches: false }),
     confirm: () => true,
     history: {},
@@ -411,6 +416,122 @@ test('Ручной обмен с ChatGPT не включает финансов�
   assert.throws(() => a.readChatReply(reply, session));
   a.applyPlan();
   assert.equal(a.state.activeItems.a.d, undefined);
+});
+test('Памятка для разработки изолирована от плана, команда и ответ сохраняются при переключении', async () => {
+  const copied = [],
+    messages = [];
+  const data = empty();
+  data.projects.p = { name: 'private-project', client: 'private-client', note: 'private-note' };
+  data.items.t = { t: 'private-task', p: 'p', n: 'private-note', s: [{ t: 'private-step' }] };
+  data.debts.d = { t: 'private-debt', cur: 'USD', dir: 'in', sum: 12345, paid: 0 };
+  const a = await app({
+    data,
+    bridge: { postMessage: (v) => messages.push(v) },
+    clipboard: { writeText: async (text) => copied.push(text) },
+    page: {
+      protocol: 'https:',
+      hostname: 'chernyakov-n.github.io',
+      pathname: '/tempo/',
+      search: '?q=private-query',
+    },
+  });
+  a.config.token = 'private-token';
+  a.config.oai = 'private-key';
+  a.$('#qi').value = 'private-command';
+  a.$('#chatOpen').events.click();
+  const plan = a.$('#chatPrompt').value;
+  assert.match(plan, /iPhone/);
+  assert.match(plan, /на ближайшие 7 дней, по 2027-01-17/);
+  assert.match(plan, /private-task/);
+  assert.match(plan, /private-command/);
+  assert.doesNotMatch(plan, /private-(key|token|debt|client|note|query)/);
+  const response = JSON.stringify({
+    requestId: plan.match(/"requestId":"([^"]+)"/)[1],
+    ops: [{ op: 'update', ref: 't1', title: 'Предложение' }],
+  });
+  a.$('#chatResponse').value = response;
+  a.$('#chatApp').events.click();
+  assert.ok(a.$('#chatCheck').hidden && a.$('#chatAnswer').hidden);
+  await a.$('#chatCopy').events.click();
+  assert.match(copied[0], /Personal Team/);
+  assert.match(copied[0], /7 дней/);
+  assert.match(copied[0], /Мост приложения iPhone доступен/);
+  assert.match(copied[0], /Открыта веб-версия с GitHub Pages/);
+  assert.match(copied[0], /AGENTS.md/);
+  assert.doesNotMatch(copied[0], /private-|12345|requestId|Предложение/);
+  a.$('#chatForm').events.submit({ preventDefault() {} });
+  assert.equal(a.$('#qi').value, 'private-command');
+  a.$('#chatPlan').events.click();
+  assert.equal(a.$('#chatResponse').value, response);
+  assert.equal(a.$('#chatPrompt').value, plan);
+  assert.equal(a.$('#chatCheck').hidden, false);
+  await a.$('#chatCopy').events.click();
+  assert.equal(copied[1], plan);
+  a.$('#chatForm').events.submit({ preventDefault() {} });
+  assert.equal(a.activeItems.t.t, 'private-task');
+  assert.equal(a.dirty, 0);
+  assert.deepEqual(messages, []);
+  assert.match(a.$('#al').innerHTML, /Предложение/);
+  a.config.token = '';
+  a.applyPlan();
+  assert.equal(a.activeItems.t.t, 'Предложение');
+});
+test('Срок профиля не ограничивает план, при запрете буфера доступно ручное копирование', async () => {
+  const a = await app({
+    data: { ...empty(), meta: { horizon: 14 } },
+    page: { protocol: 'file:', pathname: '/private-folder/index.html' },
+  });
+  a.$('#chatOpen').events.click();
+  const prompt = a.$('#chatPrompt').value;
+  assert.match(prompt, /на ближайшие 14 дней, по 2027-01-24/);
+  assert.match(prompt, /Наведи порядок в задачах на ближайшие 14 дней/);
+  a.$('#chatApp').events.click();
+  await a.$('#chatCopy').events.click();
+  assert.match(a.$('#chatStatus').textContent, /вручную/);
+  assert.match(a.$('#chatPrompt').value, /Открыт локальный файл/);
+  assert.doesNotMatch(a.$('#chatPrompt').value, /private-folder/);
+  a.close();
+  assert.equal(a.$('#chatPrompt').value, '');
+  a.$('#chatOpen').events.click();
+  assert.match(a.$('#chatPrompt').value, /requestId/);
+  assert.notEqual(a.$('#chatPrompt').value, prompt);
+});
+test('Вставка ответа с часами доступна только в «Мой план» и сохраняет предварительный просмотр', async () => {
+  const buffer = gate();
+  let reads = 0;
+  const a = await app({
+    data: { ...empty(), items: { t: { t: 'Задача' } } },
+    clipboard: { readText: () => { reads++; return buffer.wait; } },
+  });
+  a.$('#chatOpen').events.click();
+  const requestId = a.$('#chatPrompt').value.match(/"requestId":"([^"]+)"/)[1];
+  const reading = a.$('#chatPaste').events.click();
+  a.$('#chatApp').events.click();
+  assert.ok(a.$('#chatPaste').hidden);
+  buffer.resolve(JSON.stringify({ requestId, ops: [{ op: 'update', ref: 't1', fact: 2.5 }] }));
+  await reading;
+  await a.$('#chatPaste').events.click();
+  assert.equal(reads, 1);
+  assert.equal(a.$('#chatResponse').value, '');
+  a.$('#chatPlan').events.click();
+  assert.equal(a.$('#chatPaste').hidden, false);
+  await a.$('#chatPaste').events.click();
+  assert.equal(reads, 2);
+  assert.equal(a.dirty, 0);
+  assert.match(a.$('#al').innerHTML, /2,5 ч/);
+  a.applyPlan();
+  assert.equal(a.activeItems.t.f, 2.5);
+});
+test('Скрипт и кнопка используют общий текст о приложении', async () => {
+  const a = await app();
+  const output = require('node:child_process').execFileSync(
+    process.execPath,
+    [join(__dirname, '../scripts/context.mjs')],
+    { encoding: 'utf8' },
+  );
+  assert.ok(output.startsWith(a.developmentBrief()));
+  const worker = readFileSync(join(__dirname, '../sw.js'), 'utf8');
+  assert.ok(output.includes(worker.match(/tempo-v\d+/)[0]));
 });
 test('Режим без API отключает Groq и голосовой API даже при сохранённом ключе', async () => {
   const a = await app();

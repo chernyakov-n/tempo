@@ -304,11 +304,36 @@ header.wrap {
   resize: vertical;
   line-height: 1.45;
 }
+#chatMode {
+  display: flex;
+  margin-bottom: 4px;
+}
+#chatMode button {
+  flex: 1;
+  min-height: 42px;
+  padding: 0 6px;
+  font-size: 15px;
+}
+#chatDialog .f {
+  grid-template-columns: minmax(0, 1fr);
+}
+#chatDialog #chatCopy {
+  background: var(--soft);
+}
+#chatStatus:empty {
+  display: none;
+}
 #chatDialog .acts {
   align-items: center;
 }
 #chatDialog .lnk {
   font-size: 14px;
+}
+@media (max-width: 420px) {
+  #chatDialog .acts .btn {
+    font-size: 14px;
+    padding: 0 12px;
+  }
 }
 main.wrap {
   padding-bottom: calc(150px + env(safe-area-inset-bottom));

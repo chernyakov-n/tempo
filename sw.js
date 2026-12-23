@@ -1,5 +1,5 @@
 // Офлайн-оболочка: сначала сеть, при отсутствии сети — кэш. Данные GitHub не кэшируются.
-const C = 'tempo-v15';
+const C = 'tempo-v16';
 const assets = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const assets = [
   './icon-512.png',
   './css/app.css',
   './js/main.js',
+  './js/assistant/brief.js',
   './js/assistant/chat.js',
   './js/assistant/groq.js',
   './js/assistant/local.js',
