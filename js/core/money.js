@@ -15,8 +15,8 @@ const formatAmount = (n, c) =>
   (CUR[c] || c || '');
 const rest = (x) =>
   x.done ? 0 : Math.max(0, Math.round(num(x.sum) * 100) - Math.round(num(x.paid) * 100)) / 100;
-const openDebts = (d) =>
-  Object.entries(debtsById)
+const openDebts = (d, debts = debtsById) =>
+  Object.entries(debts)
     .filter(([, x]) => !x.done && x.dir === d)
     .sort((a, b) => (a[1].due || '9').localeCompare(b[1].due || '9') || (a[1].o || 0) - (b[1].o || 0));
 function sumDebts(entries) {
@@ -26,12 +26,12 @@ function sumDebts(entries) {
   }
   return Object.fromEntries([...cents].map(([cur, total]) => [cur, total / 100]));
 }
-const debtTotals = (...directions) => sumDebts(directions.flatMap(openDebts));
+const debtTotals = (...directions) => sumDebts(directions.flatMap((d) => openDebts(d)));
 
 // Сохраняем порядок по ближайшему сроку и исходные записи для редактирования.
-function debtGroups(direction) {
+function debtGroups(direction, debts) {
   const groups = new Map();
-  for (const entry of openDebts(direction)) {
+  for (const entry of openDebts(direction, debts)) {
     const name = entry[1].t.trim().replace(/\s+/g, ' ');
     const key = direction + ':' + name.toLocaleLowerCase('ru-RU');
     if (!groups.has(key)) groups.set(key, { key, name, entries: [] });

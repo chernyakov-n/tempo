@@ -52,7 +52,7 @@ export function saveDebts(changes, message) {
       const restored = { ...database.debts },
         pr = { ...database.projects };
       for (const [id, old] of previous) {
-        const current = debtsById[id];
+        const current = database.debts[id]; // после удаления здесь остаётся пометка del
         if (!same(current, committed.get(id))) return toast('Долг уже изменился. Проверь историю оплат.');
         if (!old) {
           restored[id] = { del: true, u: stamp(current) };

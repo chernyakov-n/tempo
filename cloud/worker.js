@@ -1,6 +1,6 @@
 // Облачная часть агента «Темпа»: пароль → модель Cloudflare → JSON с правками.
 // Ничего не хранит и не пишет в журнал. Сами правки проверяет и показывает приложение.
-import { AGS, AGSCH } from '../js/assistant/prompt.js';
+import { MODES } from '../js/assistant/prompt.js';
 
 const MODEL = '@cf/openai/gpt-oss-120b';
 const MAX = 80000; // символов во всём запросе
@@ -40,23 +40,23 @@ function answer(r) {
   return v && typeof v === 'object' && Array.isArray(v.ops) ? { plan: v, usage: r.usage } : {};
 }
 
-async function ask(env, user) {
-  const run = (system, extra) =>
+async function ask(env, user, { system, schema, effort }) {
+  const run = (text, extra) =>
     env.AI.run(MODEL, {
       messages: [
-        { role: 'system', content: system },
+        { role: 'system', content: text },
         { role: 'user', content: user },
       ],
       max_tokens: 4000,
       temperature: 0.2,
-      reasoning_effort: 'low', // быстрее в разы, на коротких командах качества хватает
+      reasoning_effort: effort, // быстрее в разы, на коротких командах качества хватает
       ...extra,
     });
   let first;
   try {
     first = answer(
-      await run(AGS, {
-        response_format: { type: 'json_schema', json_schema: { name: 'plan', strict: true, schema: AGSCH } },
+      await run(system, {
+        response_format: { type: 'json_schema', json_schema: { name: 'plan', strict: true, schema } },
       }),
     );
   } catch (e) {
@@ -65,7 +65,7 @@ async function ask(env, user) {
   }
   if (first.plan || first.long) return first;
   // схему модель не приняла: повторяем, описав её словами
-  const second = answer(await run(AGS + '\nСхема JSON: ' + JSON.stringify(AGSCH)));
+  const second = answer(await run(system + '\nСхема JSON: ' + JSON.stringify(schema)));
   return { ...second, usage: { ...second.usage, retry: true } };
 }
 /* ошибки, при которых повтор не поможет */
@@ -96,11 +96,14 @@ export default {
     } catch {}
     if (typeof body?.text !== 'string' || !body.text.trim() || typeof body.context !== 'string')
       return fail('request', 400);
+    // старые версии приложения раздел не присылают, они умеют только задачи
+    const mode = body.mode ?? 'tasks';
+    if (!Object.hasOwn(MODES, mode)) return fail('request', 400);
 
     try {
-      const r = await ask(env, body.context + '\n\nФраза пользователя: ' + body.text);
+      const r = await ask(env, body.context + '\n\nФраза пользователя: ' + body.text, MODES[mode]);
       if (r.long) return fail('long', 502);
-      return r.plan ? send({ reply: r.plan.reply, ops: r.plan.ops, usage: r.usage }) : fail('unclear', 502);
+      return r.plan ? send({ mode, reply: r.plan.reply, ops: r.plan.ops, usage: r.usage }) : fail('unclear', 502);
     } catch (e) {
       const why = reason(e);
       return fail(why || 'model', why === 'limit' || why === 'busy' ? 429 : why === 'large' ? 413 : 502);

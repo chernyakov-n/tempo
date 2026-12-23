@@ -1233,6 +1233,12 @@ html.lock body {
   resize: none;
   line-height: 1.35;
 }
+.ae-info {
+  margin: 0;
+}
+.ae-info:empty {
+  display: none;
+}
 .ae-err {
   margin: 0;
   color: var(--badd);

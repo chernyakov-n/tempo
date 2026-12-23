@@ -38,5 +38,9 @@ async function call(link, init, ms, again = true) {
   return j;
 }
 export const checkCloud = (link) => call(link, { method: 'GET' }, 15000);
-export const requestCloud = (link, text, c) =>
-  call(link, { method: 'POST', body: JSON.stringify({ text, context: c.text }) }, 60000);
+export async function requestCloud(link, text, c, mode = 'tasks') {
+  const j = await call(link, { method: 'POST', body: JSON.stringify({ mode, text, context: c.text }) }, 60000);
+  // программа в облаке обновляется отдельно от приложения и может ещё не знать про деньги
+  if (mode !== 'tasks' && j.mode !== mode) throw new Error('облачную программу нужно обновить');
+  return j;
+}

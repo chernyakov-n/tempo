@@ -1,5 +1,5 @@
 import { config, storage } from '../data/store.js';
-import { AGS, AGSCH } from './prompt.js';
+import { MODES } from './prompt.js';
 import { cloudLink, requestCloud } from './cloud.js';
 
 /* агент: фраза → модель → список правок → подтверждение. Модель отвечает через облако Никиты
@@ -13,15 +13,16 @@ export const voiceKey = () => (cloudLink(activeKey()) ? '' : activeKey());
 const groqEnabled = () => activeKey().startsWith('gsk_');
 export const cloudEnabled = () => !!cloudLink(activeKey());
 export const agentEnabled = () => groqEnabled() || cloudEnabled();
-export const requestAgent = (text, c) =>
-  cloudEnabled() ? requestCloud(cloudLink(activeKey()), text, c) : requestGroq(text, c);
-async function requestGroq(text, c) {
+export const requestAgent = (text, c, mode = 'tasks') =>
+  cloudEnabled() ? requestCloud(cloudLink(activeKey()), text, c, mode) : requestGroq(text, c, mode);
+async function requestGroq(text, c, mode = 'tasks') {
+  const { system, schema } = MODES[mode];
   const body = {
     model: AG.model,
     reasoning_effort: 'medium',
     max_completion_tokens: 3000,
     messages: [
-      { role: 'system', content: AGS },
+      { role: 'system', content: system },
       { role: 'user', content: c.text + '\n\nФраза пользователя: ' + text },
     ],
   };
@@ -41,9 +42,9 @@ async function requestGroq(text, c) {
       clearTimeout(t);
     }
   };
-  let r = await go({ type: 'json_schema', json_schema: { name: 'plan', strict: true, schema: AGSCH } });
+  let r = await go({ type: 'json_schema', json_schema: { name: 'plan', strict: true, schema } });
   if (r.status === 400) {
-    body.messages[0].content = AGS + '\nСхема JSON: ' + JSON.stringify(AGSCH);
+    body.messages[0].content = system + '\nСхема JSON: ' + JSON.stringify(schema);
     r = await go({ type: 'json_object' });
   }
   if (!r.ok) {

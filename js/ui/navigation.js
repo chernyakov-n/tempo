@@ -5,6 +5,7 @@ import { dueDebtCount } from '../core/money.js';
 import { renderProjects } from './projects.js';
 import { renderMoney } from './money.js';
 import { track } from '../core/projects.js';
+import { agentEnabled } from '../assistant/groq.js';
 import { toast } from './dialogs.js';
 
 let pend = false;
@@ -14,6 +15,11 @@ let day = today,
   from = null,
   calY = 0;
 $('#dt').textContent = weekdays[parseDay(today).getDay()] + ', ' + shortDate(today);
+const viewHooks = [];
+let shownView = view;
+function onViewChange(fn) {
+  viewHooks.push(fn);
+}
 let dmode = storage.get('tempo-dmode') || 't';
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 function render() {
@@ -28,13 +34,19 @@ function render() {
   $('#v-cal').hidden = !['week', 'month'].includes(view);
   $('#v-projects').hidden = view !== 'projects';
   $('#v-money').hidden = view !== 'money';
-  $('#helpers').hidden = $('#qa').hidden = $('#qs').hidden = view === 'money';
+  $('#helpers').hidden = view === 'money';
+  // словами про деньги понимает только агент, без него остаётся «+ Долг»
+  $('#qa').hidden = $('#qs').hidden = view === 'money' && !agentEnabled();
   $('#add').textContent = view === 'money' ? '+ Долг' : '+ Задача';
   {
     const n = dueDebtCount();
     $('#mbd').hidden = !n;
     $('#mbd').textContent = n;
     $('#mbd').setAttribute('aria-label', 'срок подошёл: ' + n);
+  }
+  if (view !== shownView) {
+    shownView = view;
+    viewHooks.forEach((fn) => fn());
   }
   if (view === 'day') {
     if (document.activeElement?.closest('#dlist .sadd')) {
@@ -179,4 +191,4 @@ setInterval(() => {
   if (view === 'day' && dmode === 't' && !document.querySelector('.ov.on')) renderDay(day, dmode);
 }, 60000);
 
-export { render, day, updateTask, view };
+export { render, day, updateTask, view, onViewChange };

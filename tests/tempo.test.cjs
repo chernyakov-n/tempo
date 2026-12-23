@@ -735,14 +735,25 @@ test('Облачная программа: пароль, лимиты, разн�
     { response: JSON.stringify(plan) },
     { choices: [{ message: { content: '```json\n' + JSON.stringify(plan) + '\n```' } }] },
   ])
-    assert.deepEqual((await call(() => out)).body, plan);
+    assert.deepEqual((await call(() => out)).body, { mode: 'tasks', ...plan });
   // схему не приняли — второй заход без неё
   const retry = await call((n) => {
     if (n === 1) throw Error('5004: Invalid data');
     return { response: plan };
   });
   assert.equal(retry.calls, 2);
-  assert.deepEqual(retry.body, { ...plan, usage: { retry: true } });
+  assert.deepEqual(retry.body, { mode: 'tasks', ...plan, usage: { retry: true } });
+  // раздел «Деньги»: своя инструкция и схема, неизвестный раздел не принимаем
+  let asked;
+  const money = await call(() => ({ response: plan }), {
+    body: { mode: 'money', text: 'x', context: 'y' },
+    env: { AI: { run: async (m, o) => ((asked = o), { response: plan }) } },
+  });
+  assert.equal(money.body.mode, 'money');
+  assert.match(asked.messages[0].content, /раздел[^.]*«Деньги»/);
+  assert.ok(JSON.stringify(asked.response_format).includes('payment'));
+  for (const mode of ['other', 'toString', 1])
+    assert.equal((await call(never, { body: { mode, text: 'x', context: 'y' } })).status, 400);
   const limit = await call(() => {
     throw Error('3036: You have used up your daily free allocation of 10,000 neurons.');
   });
@@ -989,4 +1000,180 @@ test('Кэш для работы без сети включает все мод�
     for (const f of files.filter((x) => /\.(css|js)$/.test(x)))
       assert.ok(sw.includes('./' + folder + '/' + f.replaceAll('\\', '/')), f);
   }
+});
+
+/* ---------- деньги словами. Все имена и суммы вымышленные */
+const SIDE = { in: 'they_owe_me', out: 'i_owe_them', rent: 'i_owe_rental' };
+const moneyOp = ({ dir, ...o }) => ({
+  op: 'payment', debt_side: SIDE[dir] || 'unknown', who: null, amount: null, all: false, paid: null,
+  currency: 'none', date: null, what: null, project: null, ...o,
+});
+async function moneyApp(debts, projects = {}) {
+  const data = { ...empty(), projects, debts };
+  const a = await app({ data, page: { hash: '#money' } });
+  a.plan = (...ops) => {
+    const pl = a.validateMoney({ reply: '', ops: ops.map(moneyOp) }, a.moneyContext());
+    a.runMoney(pl.acts);
+    return pl;
+  };
+  a.apply = (...ops) => {
+    a.showPlan('фраза', a.plan(...ops), a.moneyKit);
+    a.applyPlan();
+  };
+  return a;
+}
+const owes = (t, sum, o = {}) => ({ t, dir: 'in', sum, cur: 'USD', paid: 0, done: false, due: '', p: '', n: '', ...o });
+test('Деньги словами: в облако уходит только фраза, без списка долгов', async () => {
+  const data = empty();
+  data.projects.p = { name: 'Ролик', client: 'hidden-client', note: 'hidden-note' };
+  data.items.i = { t: 'hidden-task', p: 'p' };
+  data.debts.d = owes('hidden-debt', 78912, { n: 'hidden-what' });
+  const sent = [];
+  let reply = { mode: 'money', reply: '', ops: [moneyOp({ op: 'debt', dir: 'in', who: 'Петя', amount: 100, currency: 'USD' })] };
+  const a = await app({
+    data,
+    page: { hash: '#money' },
+    fetch: async (url, init) => (sent.push(init.body), { ok: true, status: 200, json: async () => reply }),
+  });
+  a.state.config.oai = LINK;
+  await a.runAgent('Петя должен мне сто долларов');
+  const body = JSON.parse(sent[0]);
+  assert.equal(body.mode, 'money');
+  assert.ok(!sent[0].includes('hidden-') && !sent[0].includes('78912'));
+  assert.ok(body.context.includes('Ролик') && body.context.includes('2027-01-11'));
+  assert.equal(Object.keys(a.debtsById).length, 1);
+  a.applyPlan();
+  const added = Object.values(a.debtsById).find((x) => x.t === 'Петя');
+  assert.deepEqual([added.dir, added.sum, added.cur, added.paid, added.done], ['in', 100, 'USD', 0, false]);
+  // облачная программа старой версии ответила бы задачами
+  reply = { reply: '', ops: [] };
+  await a.runAgent('Петя вернул сто');
+  assert.match(a.$('#qs').innerHTML, /облачную программу нужно обновить/);
+  assert.match(a.$('#qs').innerHTML, /data-plain="money"/);
+});
+test('Деньги словами: имя в другом падеже находим, похожие имена не путаем', async () => {
+  const a = await moneyApp({
+    p: owes('Петя', 100),
+    m: owes('Марина', 100),
+    m2: owes('Мария', 100),
+    s1: owes('Саша Иванов', 100),
+    s2: owes('Саша Петров', 100),
+    r: owes('Рентал Свет', 200, { dir: 'rent' }),
+  });
+  const target = (o) => {
+    const [x] = a.plan(o).acts;
+    return x.r.err || x.r.target;
+  };
+  assert.equal(target({ who: 'Пети', all: true }), 'p');
+  assert.equal(target({ who: 'петя', all: true }), 'p');
+  assert.equal(target({ who: 'Марине', all: true }), 'm');
+  assert.equal(target({ who: 'Марии', all: true }), 'm2');
+  assert.equal(target({ who: 'Саша Петров', all: true }), 's2');
+  assert.match(target({ who: 'Саша', all: true }), /Подходят несколько: Саша Иванов .*Саша Петров/);
+  assert.match(target({ who: 'Макар', all: true }), /Не нашёл открытый долг: Макар/);
+  assert.match(target({ all: true }), /чей это долг/);
+  assert.equal(target({ dir: 'rent', who: 'Рентал', amount: 50 }), 'r');
+  assert.equal(target({ dir: 'rent', amount: 50 }), 'r');
+  assert.equal(target({ dir: 'out', who: 'Рентал', all: true }), 'r');
+  assert.match(a.plan({ op: 'balance', dir: 'out', who: 'Рентал' }).reply, /Ренталу ты должен 200/);
+  // направление назвали другое: чужой долг не подставляем
+  assert.match(target({ dir: 'out', who: 'Петя', all: true }), /Не нашёл/);
+});
+test('Деньги словами: оплата по нескольким долгам, остаток, переплата, валюта и одна отмена', async () => {
+  const a = await moneyApp(
+    {
+      late: owes('Анна', 300, { o: 1, p: 'p', n: 'Монтаж' }),
+      soon: owes('Анна', 100, { o: 2, due: '2027-01-15', n: 'Съёмка клипа' }),
+      byn: owes('Олег', 100, { cur: 'BYN' }),
+    },
+    { p: { name: 'Ролик', st: 'done', money: 'unpaid' } },
+  );
+  const err = (o) => a.plan(o).acts[0].r.err;
+  assert.match(err({ who: 'Анна', amount: 500 }), /больше остатка: 400/);
+  assert.match(err({ who: 'Анна', amount: 50, currency: 'EUR' }), /Оплата в EUR, а долг в USD/);
+  assert.match(err({ who: 'Анна' }), /Укажи сумму/);
+  assert.match(err({ who: 'Анна', amount: 50, date: '2027-01-12' }), /не позднее сегодняшней/);
+  assert.equal(err({ who: 'Олег', amount: 50, currency: 'rubles' }), '');
+  assert.equal(a.plan({ who: 'Анна', amount: 50, what: 'съёмку клипа' }).acts[0].r.target, 'soon');
+  a.apply({ who: 'Анна', dir: 'in', amount: 250, date: '2027-01-10' }, { who: 'Олег', all: true });
+  assert.equal(a.debtsById.soon.done, true);
+  assert.equal(a.debtsById.late.paid, 150);
+  assert.equal(a.debtsById.late.payments[0].id, a.debtsById.soon.payments[0].id);
+  assert.equal(a.debtsById.late.payments[0].date, '2027-01-10');
+  assert.equal(a.debtsById.late.payments[0].total, 250);
+  assert.equal(a.debtsById.byn.done, true);
+  assert.equal(a.projectsById.p.money, 'half');
+});
+test('Деньги словами: «одолжил мне» и «занял у меня» проверяем по словам', async () => {
+  const a = await moneyApp({});
+  const side = (text, dir, ...more) => {
+    const ops = [{ op: 'debt', dir, who: 'Игорь', amount: 5, currency: 'USD' }, ...more].map(moneyOp);
+    return a.validateMoney({ ops }, a.moneyContext(), text).acts[0].v.dir;
+  };
+  for (const text of ['Игорь одолжил мне 5', 'мне Игорь одолжил 5', 'Лена дала мне 5 в долг', 'мне дали в долг 5'])
+    assert.equal(side(text, 'in'), 'out', text);
+  for (const text of ['Игорь занял у меня 5', 'у меня Игорь взял 5', 'Лена одолжила у меня 5'])
+    assert.equal(side(text, 'out'), 'in', text);
+  // обычные фразы и несколько долгов сразу остаются за моделью
+  for (const text of ['Игорь должен мне 5', 'занял у Игоря 5', 'одолжил Игорю 5', 'мне нужно отдать 5'])
+    for (const dir of ['in', 'out']) assert.equal(side(text, dir), dir, text);
+  assert.equal(side('Игорь одолжил мне 5, а Лена заняла 3', 'in', { op: 'debt', dir: 'in', who: 'Лена', amount: 3 }), 'in');
+});
+test('Деньги словами: вторая запись видит результат первой, снятая галочка не считается', async () => {
+  const a = await moneyApp({ d: owes('Петя', 100) });
+  const pl = a.plan({ who: 'Петя', amount: 80 }, { who: 'Петя', amount: 80 });
+  assert.equal(pl.acts[0].r.err, '');
+  assert.match(pl.acts[1].r.err, /больше остатка: 20/);
+  pl.acts[0].on = false;
+  a.runMoney(pl.acts);
+  assert.equal(pl.acts[1].r.err, '');
+  a.apply({ op: 'debt', dir: 'out', who: 'Лена', amount: 40, currency: 'EUR' }, { who: 'Лена', dir: 'out', amount: 15 });
+  const lena = Object.values(a.debtsById).find((x) => x.t === 'Лена');
+  assert.deepEqual([lena.dir, lena.sum, lena.paid, lena.cur], ['out', 40, 15, 'EUR']);
+});
+test('Деньги словами: новый долг, подстановка валюты, повтор и неполные данные', async () => {
+  const a = await moneyApp({ d: owes('Петя', 100, { u: 5 }), r: owes('Свет и звук', 50, { dir: 'rent', cur: 'BYN', u: 1 }) });
+  const one = (o) => a.plan({ op: 'debt', ...o }).acts[0];
+  assert.match(one({ dir: 'in', amount: 5, currency: 'USD' }).r.err, /кто или кому/);
+  assert.match(one({ who: 'Ира', amount: 5, currency: 'USD' }).r.err, /кто кому должен/);
+  assert.match(one({ who: 'Ира', dir: 'in', currency: 'USD' }).r.err, /сумму больше нуля/);
+  assert.match(one({ who: 'Ира', dir: 'in', amount: 5, currency: 'other' }).r.err, /Выбери валюту/);
+  assert.match(one({ who: 'Ира', dir: 'in', amount: 5, paid: 6, currency: 'USD' }).r.err, /больше, чем сумма/);
+  assert.match(one({ who: 'Ира', dir: 'in', amount: 5 }).r.warn[0], /валюту ты не уточнил, поставил USD/);
+  assert.equal(one({ who: 'Ира', dir: 'in', amount: 5, currency: 'rubles' }).v.cur, 'BYN');
+  assert.match(one({ who: 'петя', dir: 'in', amount: 100, currency: 'USD' }).r.warn[0], /уже есть/);
+  assert.equal(one({ who: 'Рентал', dir: 'rent', amount: 5, currency: 'BYN' }).v.who, 'Свет и звук');
+  a.apply({ op: 'debt', who: 'петя', dir: 'in', amount: 30.5, paid: 10, currency: 'USD', date: '2027-01-15', what: 'Аренда' });
+  const x = Object.values(a.debtsById).find((y) => y.sum === 30.5);
+  assert.deepEqual([x.t, x.paid, x.due, x.n, x.payments.length], ['Петя', 10, '2027-01-15', 'Аренда', 1]);
+});
+test('Деньги словами: исправить, удалить, спросить остаток, выбрать долг вручную', async () => {
+  const a = await moneyApp({
+    d: owes('Петя', 200, { due: '2027-01-13', paid: 50 }),
+    e1: owes('Анна', 10, { n: 'Свет' }),
+    e2: owes('Анна', 20, { n: 'Звук' }),
+    o: owes('Олег', 70, { dir: 'out', cur: 'BYN' }),
+  });
+  assert.equal(a.plan({ op: 'change', who: 'Петя', amount: 200 }).acts[0].r.empty, true);
+  assert.match(a.plan({ op: 'change', who: 'Петя', amount: 40 }).acts[0].r.err, /больше долга/);
+  assert.match(a.plan({ op: 'change', who: 'Анна', amount: 40 }).acts[0].r.err, /несколько долгов/);
+  a.apply({ op: 'change', who: 'Петя', amount: 250, date: '2027-01-15' });
+  assert.deepEqual([a.debtsById.d.sum, a.debtsById.d.due, a.debtsById.d.paid], [250, '2027-01-15', 50]);
+  const pick = a.plan({ op: 'delete', who: 'Анна' });
+  assert.match(pick.acts[0].r.err, /несколько долгов/);
+  a.moneyKit.setField(pick.acts[0], 'target', 'e2');
+  a.showPlan('удали', pick, a.moneyKit);
+  a.applyPlan();
+  assert.equal(a.debtsById.e2, undefined);
+  assert.equal(a.database.debts.e2.del, true);
+  assert.ok(a.debtsById.e1);
+  const say = (o) => a.plan({ op: 'balance', ...o }).reply.replace(/\s/g, ' ');
+  assert.match(say({}), /Тебе должны 210 \$.*Ты должен 70 Br/);
+  assert.match(say({ who: 'Олега' }), /Олег: ты должен 70 Br/);
+  assert.match(say({ who: 'Игорь' }), /нет/);
+  // данные успели измениться — старый список не применяем
+  a.showPlan('x', a.plan({ who: 'Петя', all: true }), a.moneyKit);
+  a.putDebt('d', { ...a.debtsById.d, sum: 300 });
+  a.applyPlan();
+  assert.equal(a.debtsById.d.done, false);
 });

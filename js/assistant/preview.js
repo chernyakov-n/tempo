@@ -16,17 +16,24 @@ import { isVac, mine, cap } from '../core/schedule.js';
 import { show, close, toast, onClose } from '../ui/dialogs.js';
 import { setCommand } from '../ui/command.js';
 import { track } from '../core/projects.js';
-import { render } from '../ui/navigation.js';
+import { render, view, onViewChange } from '../ui/navigation.js';
 import { sync } from '../data/sync.js';
 import { agentEnabled, cloudEnabled, requestAgent } from './groq.js';
 import { openTask } from '../features/tasks.js';
 import { parse } from './parse.js';
 import { editorHtml, errorText, hasError, isEmpty, setField } from './planedit.js';
+import { moneyContext, validateMoney } from './moneyplan.js';
+import { moneyKit } from './moneyedit.js';
+import { openDebt } from '../features/money.js';
 
 let agentBusy = false,
   preview = null;
 const agDay = (d) => (d ? shortWeekdays[parseDay(d).getDay()] + ', ' + shortDate(d) : 'без дня');
-function previewRow(a, i) {
+/* карточка одной правки: галочка, что изменится и поля для исправления */
+function card(a, i, { kind, title, lines, error, editor }) {
+  return `<div class="ar${a.op === 'delete' ? ' rm' : ''}${a.on ? '' : ' off'}" data-ar="${i}"><label class="ac"><input type="checkbox" data-ai="${i}"${a.on ? ' checked' : ''} aria-label="Внести эту правку"></label><div class="ab"><button type="button" class="at" data-ae="${i}" aria-expanded="${!!a.open}"><span class="ah"><em>${esc(kind)}</em><i>${a.open ? 'Свернуть' : 'Поправить'}</i></span>${a.open ? '' : `<strong>${esc(title || 'Без названия')}</strong>${lines.join('')}${error ? `<span class="ae-err">${esc(error)}</span>` : ''}`}</button>${a.open ? editor() : ''}</div></div>`;
+}
+function taskView(a) {
   const x = a.id ? activeItems[a.id] || {} : {},
     p = a.p || {},
     L = [],
@@ -55,12 +62,17 @@ function previewRow(a, i) {
     L.push(`<span>Готовы: <b>${esc(a.sd.map((n) => x.s?.[n - 1]?.t).join(', '))}</b></span>`);
   const pj = nw ? '' : projectsById[x.p]?.name;
   if (isEmpty(a)) L.push('<span>Ничего не меняется</span>');
-  if (hasError(a) && !a.open) L.push(`<span class="ae-err">${esc(errorText(a))}</span>`);
   const kind = nw ? 'Новая' : a.op === 'delete' ? 'Удалить' : 'Изменить';
-  return `<div class="ar${a.op === 'delete' ? ' rm' : ''}${a.on ? '' : ' off'}" data-ar="${i}"><label class="ac"><input type="checkbox" data-ai="${i}"${a.on ? ' checked' : ''} aria-label="Внести эту правку"></label><div class="ab"><button type="button" class="at" data-ae="${i}" aria-expanded="${!!a.open}"><span class="ah"><em>${kind}${pj ? ' · ' + esc(pj) : ''}</em><i>${a.open ? 'Свернуть' : 'Поправить'}</i></span>${a.open ? '' : `<strong>${esc((nw ? p.t : x.t) || 'Без названия')}</strong>${L.join('')}`}</button>${a.open ? editorHtml(a) : ''}</div></div>`;
+  return {
+    kind: kind + (pj ? ' · ' + pj : ''),
+    title: nw ? p.t : x.t,
+    lines: L,
+    error: hasError(a) && errorText(a),
+    editor: () => editorHtml(a),
+  };
 }
 /* предупредить про отпуск и перегруз по итогам отмеченных правок */
-function checkWorkload() {
+function workloadWarnings() {
   const S = { ...activeItems },
     ds = new Set();
   preview.acts.forEach((a, i) => {
@@ -75,7 +87,7 @@ function checkWorkload() {
     S[k] = n;
     if (n.d && !n.done && (!a.id || n.d !== o.d || num(n.h) > num(o.h) || n.w !== o.w)) ds.add(n.d);
   });
-  $('#aw').innerHTML = [...ds]
+  return [...ds]
     .sort()
     .map((d) => {
       if (isVac(d)) return `${agDay(d)} — это отпуск`;
@@ -85,38 +97,64 @@ function checkWorkload() {
         c = cap(d);
       return l > c.m ? `${agDay(d)}: выйдет ${hr(l)} ч, предел ${hr(c.m)} ч` : '';
     })
-    .filter(Boolean)
+    .filter(Boolean);
+}
+const taskKit = {
+  view: taskView,
+  setField,
+  hasError,
+  errorText,
+  isEmpty,
+  warnings: workloadWarnings,
+  version: () => JSON.stringify([database.items, database.projects, database.meta]),
+  apply: applyTasks,
+};
+/* итог по отмеченным правкам: предупреждения и кнопка */
+function summarize() {
+  const { kit } = preview,
+    on = preview.acts.filter((a) => a.on),
+    n = on.filter((a) => !kit.isEmpty(a)).length;
+  $('#aw').innerHTML = kit
+    .warnings(preview.acts)
     .map((t) => `<p>${esc(t)}</p>`)
     .join('');
-  const on = preview.acts.filter((a) => a.on),
-    n = on.filter((a) => !isEmpty(a)).length;
   $('#aok').textContent = 'Применить' + (n > 1 ? ': ' + n : '');
-  $('#aok').disabled = !n || on.some(hasError);
+  $('#aok').disabled = !n || on.some(kit.hasError);
 }
-function showPlan(text, pl) {
-  preview = { ...pl, text, version: JSON.stringify([database.items, database.projects, database.meta]) };
+function showPlan(text, pl, kit = taskKit) {
+  preview = { ...pl, text, kit, version: kit.version() };
+  kit.refresh?.(preview.acts);
   const n = pl.acts.length;
   $('#ah').textContent = n ? 'Что изменю' : 'Ответ';
   $('#aq').textContent = '«' + text + '»';
   $('#ar').textContent =
     [pl.reply, pl.lost ? 'Часть команды не понял, проверь список.' : ''].filter(Boolean).join(' ') ||
     (n ? '' : 'Не понял, что поменять. Скажи иначе.');
-  $('#al').innerHTML = pl.acts.map(previewRow).join('');
+  $('#al').innerHTML = pl.acts.map((a, i) => card(a, i, kit.view(a))).join('');
   $('#aok').hidden = !n;
   $('#ac').textContent = n ? 'Отмена' : 'Закрыть';
-  checkWorkload();
+  summarize();
   show('#aov');
 }
 function applyPlan() {
   if (!preview) return;
-  if (preview.version !== JSON.stringify([database.items, database.projects, database.meta])) {
+  const { kit, version } = preview;
+  if (version !== kit.version()) {
     close();
-    toast('План изменился. Повтори команду, чтобы проверить новые данные.');
+    toast('Данные изменились. Повтори команду, чтобы проверить новые.');
     return;
   }
-  if (preview.acts.some((a) => a.on && hasError(a))) return;
-  const acts = preview.acts.filter((a) => a.on && !isEmpty(a)),
-    back = [],
+  if (preview.acts.some((a) => a.on && kit.hasError(a))) return;
+  const acts = preview.acts.filter((a) => a.on && !kit.isEmpty(a));
+  if (!acts.length) return;
+  preview = null;
+  close();
+  kit.apply(acts);
+  $('#qs').textContent = qhint();
+  if (config.token) sync(true);
+}
+function applyTasks(acts) {
+  const back = [],
     np = Object.create(null);
   let n = 0;
   const prev = (id) => {
@@ -183,11 +221,7 @@ function applyPlan() {
     const tr = track(x.p, x.done && !o.done);
     if (tr) back.push(tr.back);
   });
-  preview = null;
-  close();
   render();
-  $('#qs').textContent = qhint();
-  if (n && config.token) sync(true);
   toast(
     n === 1 ? 'Готово, 1 правка' : 'Готово, правок: ' + n,
     () => {
@@ -199,31 +233,49 @@ function applyPlan() {
 }
 const redraw = (i) => {
   const el = $(`#al [data-ar="${i}"]`);
-  if (el) el.outerHTML = previewRow(preview.acts[i], i);
+  if (el) el.outerHTML = card(preview.acts[i], i, preview.kit.view(preview.acts[i]));
 };
+/* в деньгах записи зависят друг от друга: после правки одной пересчитываем все */
+function recount() {
+  if (!preview.kit.refresh) return;
+  preview.kit.refresh(preview.acts);
+  preview.acts.forEach((a, i) => a.open || redraw(i));
+}
+function openCardNotes() {
+  document.querySelectorAll('#al .ae').forEach((el) => {
+    const a = preview.acts[el.closest('[data-ar]').dataset.ar],
+      info = el.querySelector('.ae-info');
+    el.querySelector('.ae-err').textContent = preview.kit.errorText(a);
+    if (info) info.textContent = preview.kit.infoText(a);
+  });
+}
 function edit(e) {
   if (!preview) return;
   const el = e.target;
   if (el.dataset.ai !== undefined) {
     preview.acts[el.dataset.ai].on = el.checked;
     el.closest('.ar').classList.toggle('off', !el.checked);
-    checkWorkload();
+    recount();
+    openCardNotes();
+    summarize();
     return;
   }
   const i = el.closest('[data-ar]')?.dataset.ar,
     a = preview.acts[i];
   if (!a || !el.dataset.af) return;
   preview.edited = true;
-  const again = setField(a, el.dataset.af, el.type === 'checkbox' ? el.checked : el.value);
+  const again = preview.kit.setField(a, el.dataset.af, el.type === 'checkbox' ? el.checked : el.value);
+  recount();
   if (again) {
     redraw(i);
     if (el.value === '__new') $(`#al [data-ar="${i}"] [data-af="np"]`)?.focus();
-  } else el.closest('.ae').querySelector('.ae-err').textContent = errorText(a);
-  checkWorkload();
+  }
+  openCardNotes();
+  summarize();
 }
 /* текст пишем по мере ввода, списки и даты — после выбора */
 $('#al').addEventListener('input', (e) => {
-  if (e.target.matches('textarea, [data-af="np"], [data-af="h"], [data-af="f"]')) edit(e);
+  if (e.target.matches('textarea, [data-af="np"], [data-af="h"], [data-af="f"], [data-live]')) edit(e);
 });
 $('#al').addEventListener('change', edit);
 function fold(i, open) {
@@ -263,42 +315,57 @@ $('#aov').addEventListener('click', (e) => {
 });
 const QH = $('#qs').textContent,
   qhint = () =>
-    agentEnabled()
-      ? 'Скажи, что поменять: «перенеси смету на пятницу, монтаж отметь готовым». Покажу правки, ты подтвердишь.'
-      : QH;
-function renderCommandBar() {
+    view === 'money'
+      ? 'Скажи: «Петя вернул сто долларов» или «взял в рентале свет на 300». Покажу записи, ты подтвердишь.'
+      : agentEnabled()
+        ? 'Скажи, что поменять: «перенеси смету на пятницу, монтаж отметь готовым». Покажу правки, ты подтвердишь.'
+        : QH;
+function renderCommandBar(keepHint) {
   $('#qb').textContent = agentEnabled() ? 'Отправить' : 'Разобрать';
-  $('#qi').placeholder = agentEnabled() ? 'Что поменять?' : 'Задача или команда…';
-  $('#qs').textContent = qhint();
+  $('#qi').placeholder =
+    view === 'money' ? 'Кто вернул?' : agentEnabled() ? 'Что поменять?' : 'Задача или команда…';
+  $('#qi').setAttribute('aria-label', view === 'money' ? 'Долг или оплата словами' : 'Новая задача словами');
+  if (!keepHint) $('#qs').textContent = qhint();
 }
 onClose(cancelPlan);
+// подсказка своя для задач и для денег; пока идёт запись или агент думает, его строку не трогаем
+onViewChange(() => renderCommandBar(agentBusy || $('#qa').classList.contains('rec')));
 const plain = (t) => {
   setCommand('');
   $('#qs').textContent = 'Проверь, что я подставил, и сохрани.';
   openTask(null, parse(t.replace(/\s+/g, ' ')));
 };
 $('#qs').addEventListener('click', (e) => {
-  if (e.target.closest('[data-plain]') && $('#qi').value.trim()) plain($('#qi').value.trim());
+  const by = e.target.closest('[data-plain]'),
+    text = $('#qi').value.trim();
+  if (!by || !text) return;
+  if (by.dataset.plain !== 'money') return plain(text);
+  setCommand('');
+  $('#qs').textContent = 'Впиши имя и сумму, фраза осталась в «За что».';
+  openDebt(null, { n: text });
 });
 async function runAgent(text) {
   if (agentBusy) return;
   agentBusy = true;
+  const money = view === 'money';
   $('#qb').disabled = $('#qi').readOnly = true;
   $('#qs').textContent = 'Думаю…';
   try {
     // в облако уходит то же, что в ручной обмен: без поля заказчика
-    const c = agentContext(!cloudEnabled()),
-      o = await requestAgent(text, c),
-      pl = validatePlan(o, c);
+    const c = money ? moneyContext() : agentContext(!cloudEnabled()),
+      o = await requestAgent(text, c, money ? 'money' : 'tasks'),
+      pl = money ? validateMoney(o, c, text) : validatePlan(o, c);
     setCommand('');
     $('#qi').blur();
     $('#qs').textContent = qhint();
-    showPlan(text, pl);
+    showPlan(text, pl, money ? moneyKit : taskKit);
   } catch (e) {
     $('#qs').innerHTML =
       'Не получилось: ' +
       esc(e.message) +
-      '. <button type="button" class="lnk" data-plain>Записать как новую задачу</button>';
+      (money
+        ? '. <button type="button" class="lnk" data-plain="money">Записать долг вручную</button>'
+        : '. <button type="button" class="lnk" data-plain>Записать как новую задачу</button>');
   }
   agentBusy = false;
   $('#qb').disabled = $('#qi').readOnly = false;
