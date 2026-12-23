@@ -83,7 +83,6 @@ export function saveDebts(changes, message) {
       persist(true);
       render();
     },
-    12000,
   );
 }
 

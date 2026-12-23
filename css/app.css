@@ -230,16 +230,58 @@ header.wrap {
   padding: 6px;
   align-items: center;
 }
-.qa input {
+/* .grow::after повторяет текст поля и задаёт высоту: до восьми строк, дальше прокрутка */
+.grow {
   flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: grid;
+}
+.grow::after,
+.grow textarea {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-height: 198px;
+  margin: 0;
+  padding: 11px 10px;
   border: 0;
   background: none;
-  min-height: 44px;
-  padding: 0 10px;
+  font: inherit;
   font-size: 16px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.qa input:focus {
+.grow::after {
+  content: attr(data-t) ' ';
+  visibility: hidden;
+  overflow: hidden;
+}
+.grow textarea {
+  resize: none;
+  overflow-y: auto;
+}
+.grow textarea::placeholder {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grow textarea:focus {
   outline: none;
+}
+.qa.wide {
+  flex-wrap: wrap;
+}
+.qa.wide .grow {
+  flex-basis: 100%;
+}
+.qa.wide .mic {
+  margin-left: auto;
+}
+.qa.rec .grow {
+  min-height: 88px;
 }
 .qa:focus-within {
   outline: 3px solid var(--okd);
@@ -1039,10 +1081,11 @@ html.lock body {
 }
 .f {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .f label {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1063,6 +1106,32 @@ html.lock body {
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--ink);
+}
+.f input:not([type='checkbox']),
+.f select {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+}
+.f textarea {
+  width: 100%;
+  min-width: 0;
+}
+.f select {
+  text-overflow: ellipsis;
+}
+/* iPhone рисует дату и время своей ширины и по центру: снимаем его оформление */
+@supports (-webkit-touch-callout: none) {
+  .f input:is([type='date'], [type='time']) {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+  }
+  .f input::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: left;
+  }
 }
 .f .rw {
   flex-direction: row;
@@ -1149,12 +1218,9 @@ html.lock body {
 .f.ae input,
 .f.ae select,
 .f.ae textarea {
-  width: 100%;
-  min-width: 0;
   background: var(--bg);
 }
 .f.ae .rw input {
-  width: 22px;
   accent-color: var(--okd);
 }
 .f.ae .rw {
@@ -1162,6 +1228,7 @@ html.lock body {
   min-height: 44px;
 }
 .f.ae textarea {
+  padding-block: 10px;
   field-sizing: content;
   resize: none;
   line-height: 1.35;
@@ -1457,10 +1524,6 @@ html.lock body {
 #lockedTerms {
   margin-top: 12px;
 }
-#payForm input,
-#mfm input {
-  width: 100%;
-}
 #payAmount:read-only,
 #mpd:read-only {
   background: var(--soft);
@@ -1479,7 +1542,7 @@ html.lock body {
 }
 #mfm .f,
 #payForm .f {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 #mseg,
 #payMode {
@@ -1566,23 +1629,36 @@ html.lock body {
   max-width: calc(100vw - 32px);
   background: var(--ink);
   color: var(--bg);
-  padding: 10px 12px 10px 18px;
-  border-radius: 24px;
-  display: none;
-  gap: 12px;
+  padding: 3px 6px 3px 16px;
+  border-radius: 21px;
+  display: flex;
+  gap: 4px;
   align-items: center;
   z-index: 20;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.3;
+  /* появляется быстро, гаснет плавно */
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.5s ease,
+    visibility 0s 0.5s;
 }
 .toast.on {
-  display: flex;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s ease;
+}
+.toast span {
+  padding: 8px 10px 8px 0;
 }
 .toast button {
   background: none;
   border: 0;
-  color: var(--ok);
+  color: light-dark(#8fcfa4, #2f7a4c);
   font-weight: 800;
   min-height: 36px;
+  padding: 0 10px;
 }
 @media (max-width: 760px) {
   .wk:not(.mo) {
@@ -1592,7 +1668,7 @@ html.lock body {
     min-height: 0;
   }
   .f {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 600px) {

@@ -177,7 +177,7 @@ $('#fx').addEventListener('click', async () => {
   toast('Удалено: ' + prev.t, () => {
     putItem(id, prev);
     render();
-  });
+  }, 6000);
 });
 
 export { openTask };

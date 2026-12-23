@@ -193,7 +193,7 @@ $('#mx').addEventListener('click', () => {
   toast('Удалено: ' + old.t, () => {
     putDebt(id, old);
     render();
-  });
+  }, 6000);
 });
 $('#v-money').addEventListener('click', (e) => {
   const group = e.target.closest('[data-pay-group]');

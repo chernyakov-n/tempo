@@ -90,7 +90,7 @@ async function sync(quiet) {
   } catch (e) {
     busy = false;
     syncUI(true);
-    toast('Не получилось: ' + e.message);
+    toast('Не получилось: ' + e.message, null, 6000);
   }
 }
 window.addEventListener('online', () => {

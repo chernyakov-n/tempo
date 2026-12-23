@@ -6,7 +6,8 @@ const closeActions = [];
 function onClose(fn) {
   closeActions.push(fn);
 }
-function toast(t, fn, ms = 6000) {
+/* с кнопкой «Отменить» висит чуть дольше; ошибкам время задают отдельно */
+function toast(t, fn, ms = fn ? 4000 : 2500) {
   $('#tt').textContent = t;
   undo = fn;
   $('#tu').hidden = !fn;

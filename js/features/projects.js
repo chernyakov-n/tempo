@@ -135,7 +135,7 @@ $('#pml').addEventListener('click', (e) => {
   if (a === 'back') undoP(`Проект «${p.name}» снова в работе`, updateProject(id, { st: 'active', ar: '' }));
   if (a === 'del')
     undoP(`«${p.name}» в архиве на ${KEEP} дней`, updateProject(id, { st: 'arch', ar: today }));
-  if (a === 'wipe') undoP(`«${p.name}» удалён навсегда`, deleteProject(id));
+  if (a === 'wipe') undoP(`«${p.name}» удалён навсегда`, deleteProject(id), 8000);
   if (a === 'paid') {
     const date = iso(new Date());
     const changes = Object.entries(debtsById)

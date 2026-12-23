@@ -3,6 +3,7 @@ import { localRun } from './local.js';
 import { $ } from '../core/common.js';
 import { nativeBridge, notifyNative } from '../data/store.js';
 import { agentEnabled, voiceKey } from './groq.js';
+import { setCommand, setDictating } from '../ui/command.js';
 import { startMeter, stopMeter, feedLevel, meterStream } from './meter.js';
 
 /* голос: Whisper по ключу OpenAI, иначе встроенное распознавание */
@@ -16,8 +17,10 @@ function micUI() {
   $('#mic').hidden =
     !nativeBridge && !(voiceKey() && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) && !SR;
 }
-function micOn(on) {
+/* open — поле остаётся раскрытым, пока запись расшифровывается */
+function micOn(on, open = on) {
   $('#mic').classList.toggle('on', on);
+  setDictating(open);
   if (on) startMeter();
   else stopMeter();
 }
@@ -37,14 +40,14 @@ window.__voice = (ev, t) => {
     return;
   }
   const putItem = () => {
-    if (t) $('#qi').value = [vbase, t].filter(Boolean).join(' ');
+    if (t) setCommand([vbase, t].filter(Boolean).join(' '));
   };
   if (ev === 'partial') {
     putItem();
     return;
   }
   if (ev === 'busy') {
-    micOn(false);
+    micOn(false, true);
     $('#qs').textContent = 'Расшифровываю…';
     return;
   }
@@ -109,7 +112,7 @@ $('#mic').addEventListener('click', async () => {
       mr.onstop = async () => {
         st.getTracks().forEach((t) => t.stop());
         rec = null;
-        micOn(false);
+        micOn(false, true);
         const type = mr.mimeType || 'audio/mp4',
           blob = new Blob(chunks, { type }),
           ext = type.includes('webm') ? 'webm' : type.includes('ogg') ? 'ogg' : 'm4a';
@@ -136,13 +139,14 @@ $('#mic').addEventListener('click', async () => {
             );
           const j = await r.json();
           const t = (j.text || '').trim();
-          $('#qi').value = ($('#qi').value ? $('#qi').value + ' ' : '') + t;
+          setCommand([$('#qi').value.trim(), t].filter(Boolean).join(' '));
           $('#qs').textContent = t
             ? 'Готово. Нажми «' + $('#qb').textContent + '».'
             : 'Ничего не расслышал, попробуй ещё раз.';
         } catch (err) {
           $('#qs').textContent = 'Не получилось: ' + err.message;
         }
+        if (!rec) setDictating(false);
       };
       mr.start();
     } catch (err) {
@@ -166,7 +170,7 @@ $('#mic').addEventListener('click', async () => {
         if (r.isFinal) fin += r[0].transcript;
         else tmp += r[0].transcript;
       }
-      $('#qi').value = [base, fin + tmp].filter(Boolean).join(' ');
+      setCommand([base, fin + tmp].filter(Boolean).join(' '));
     };
     srec.onend = () => {
       rec = null;

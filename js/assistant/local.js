@@ -1,6 +1,7 @@
 import { $, today, iso, add, parseDay, num } from '../core/common.js';
 import { activeItems, projectsById } from '../data/store.js';
 import { cap, load, mine, horizon, isVac } from '../core/schedule.js';
+import { setCommand } from '../ui/command.js';
 import { showPlan, plain } from './preview.js';
 import { parse } from './parse.js';
 
@@ -276,7 +277,7 @@ export function localRun(text) {
     plain(text);
     return;
   }
-  if (plan.acts.length) $('#qi').value = '';
+  if (plan.acts.length) setCommand('');
   showPlan(text, plan);
 }
 $('#arrange').addEventListener('click', () => showPlan('Навести порядок', arrange()));

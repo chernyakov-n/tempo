@@ -56,12 +56,17 @@
         ><button data-v="money">Деньги<i id="mbd" hidden></i></button>
       </nav>
       <form class="qa" id="qa">
-        <input
-          id="qi"
-          autocomplete="off"
-          placeholder="Запиши задачу словами…"
-          aria-label="Новая задача словами"
-        /><button type="button" class="mic" id="mic" hidden aria-label="Надиктовать">
+        <div class="grow" id="qg">
+          <textarea
+            id="qi"
+            rows="1"
+            autocomplete="off"
+            enterkeyhint="send"
+            placeholder="Запиши задачу словами…"
+            aria-label="Новая задача словами"
+          ></textarea>
+        </div>
+        <button type="button" class="mic" id="mic" hidden aria-label="Надиктовать">
           <svg
             viewBox="0 0 24 24"
             fill="none"

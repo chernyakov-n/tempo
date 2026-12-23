@@ -3,6 +3,7 @@ import { $, validDate, validTime, today, iso } from '../core/common.js';
 import { horizon, horizonEnd } from '../core/schedule.js';
 import { database, nativeBridge } from '../data/store.js';
 import { show, close, onClose } from '../ui/dialogs.js';
+import { setCommand } from '../ui/command.js';
 import { planningBrief, developmentBrief, pageInfo } from './brief.js';
 import { agentContext, validatePlan } from './plan.js';
 import { showPlan } from './preview.js';
@@ -143,7 +144,7 @@ function checkReply() {
     const plan = readChatReply($('#chatResponse').value, session),
       text = session.text;
     close();
-    if (plan.acts.length) $('#qi').value = '';
+    if (plan.acts.length) setCommand('');
     showPlan(text, plan);
   } catch (err) {
     $('#chatStatus').textContent = err.message;

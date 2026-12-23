@@ -14,6 +14,7 @@ import {
 import { AGW, AGK, agentContext, validatePlan } from './plan.js';
 import { isVac, mine, cap } from '../core/schedule.js';
 import { show, close, toast, onClose } from '../ui/dialogs.js';
+import { setCommand } from '../ui/command.js';
 import { track } from '../core/projects.js';
 import { render } from '../ui/navigation.js';
 import { sync } from '../data/sync.js';
@@ -194,7 +195,6 @@ function applyPlan() {
       rebuild();
       render();
     },
-    12000,
   );
 }
 const redraw = (i) => {
@@ -252,7 +252,7 @@ $('#afm').addEventListener('submit', (e) => {
 function cancelPlan() {
   if (!preview) return;
   if (preview.acts.length && !$('#qi').value && preview.text !== 'Навести порядок')
-    $('#qi').value = preview.text;
+    setCommand(preview.text);
   preview = null;
   $('#qs').textContent = qhint();
 }
@@ -273,9 +273,9 @@ function renderCommandBar() {
 }
 onClose(cancelPlan);
 const plain = (t) => {
-  $('#qi').value = '';
+  setCommand('');
   $('#qs').textContent = 'Проверь, что я подставил, и сохрани.';
-  openTask(null, parse(t));
+  openTask(null, parse(t.replace(/\s+/g, ' ')));
 };
 $('#qs').addEventListener('click', (e) => {
   if (e.target.closest('[data-plain]') && $('#qi').value.trim()) plain($('#qi').value.trim());
@@ -290,7 +290,7 @@ async function runAgent(text) {
     const c = agentContext(!cloudEnabled()),
       o = await requestAgent(text, c),
       pl = validatePlan(o, c);
-    $('#qi').value = '';
+    setCommand('');
     $('#qi').blur();
     $('#qs').textContent = qhint();
     showPlan(text, pl);

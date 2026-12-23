@@ -23,7 +23,7 @@ async function app({
     return (nodes[key] ??= {
       value: '',
       textContent: '',
-      style: {},
+      style: { removeProperty: noop },
       events: {},
       querySelector,
       classList: { contains: () => false, add: noop, remove: noop, toggle: noop },
@@ -67,6 +67,9 @@ async function app({
     setTimeout: noop,
     setInterval: noop,
     clearTimeout: noop,
+    requestAnimationFrame: noop,
+    cancelAnimationFrame: noop,
+    performance: { now: () => 0 },
     localStorage: { getItem: (k) => storage[k] ?? null, setItem: (k, v) => (storage[k] = v) },
     fetch,
     AbortController,
@@ -98,7 +101,7 @@ async function app({
     }
   }
   return new Proxy(
-    { $: querySelector, storage, state: api },
+    { $: querySelector, storage, state: api, window: context.window },
     { get: (target, key) => target[key] ?? api[key] },
   );
 }
@@ -376,6 +379,33 @@ test('Список правок можно исправить до сохран�
   // названия из базы в разметке экранируются
   a.putItem('one', { t: '<img src=x>', p: 'a' });
   assert.ok(!a.editorHtml({ op: 'update', id: 'one', p: {}, sa: [], sd: [] }).includes('<img'));
+});
+test('Диктовка раскрывает строку команды, Enter отправляет', async () => {
+  const sent = [],
+    a = await app({ bridge: { postMessage: (m) => sent.push(m) } }),
+    field = a.$('#qi'),
+    box = a.$('#qa'),
+    classes = new Set();
+  box.classList.toggle = (name, on) => (on ? classes.add(name) : classes.delete(name));
+  await a.$('#mic').events.click();
+  assert.deepEqual([...classes].sort(), ['rec', 'wide']);
+  a.window.__voice('partial', 'перенеси монтаж на пятницу');
+  assert.equal(field.value, 'перенеси монтаж на пятницу');
+  a.window.__voice('final', 'перенеси монтаж на пятницу и закрой смету');
+  assert.equal(field.value, 'перенеси монтаж на пятницу и закрой смету');
+  assert.ok(!classes.has('rec'));
+  a.setCommand('');
+  assert.equal(classes.size, 0);
+  // Enter отправляет, Shift+Enter переносит строку
+  let submits = 0,
+    prevented = 0;
+  box.requestSubmit = () => submits++;
+  const key = (extra) => field.events.keydown({ key: 'Enter', preventDefault: () => prevented++, ...extra });
+  key({ shiftKey: true });
+  key({ isComposing: true });
+  assert.deepEqual([submits, prevented], [0, 0]);
+  key({});
+  assert.deepEqual([submits, prevented], [1, 1]);
 });
 test('Громкость голоса: тишина не двигает кружок, громче — больше', async () => {
   const a = await app();
