@@ -558,9 +558,11 @@ test('Агент в облаке: запрос с паролем в заголо
   data.debts.d = { t: 'hidden-debt', sum: 789, dir: 'in' };
   const sent = [];
   let reply = { status: 200, body: { reply: 'ок', ops: [{ op: 'update', ref: 't1', done: 'yes', fact: 2 }] } };
+  let fetchNow = null;
   const a = await app({
     data,
     fetch: async (url, init) => {
+      if (fetchNow) return fetchNow();
       sent.push([url, init]);
       return { ok: reply.status === 200, status: reply.status, json: async () => reply.body };
     },
@@ -580,6 +582,20 @@ test('Агент в облаке: запрос с паролем в заголо
   reply = { status: 429, body: { error: 'limit' } };
   await a.runAgent('закрой смету');
   assert.match(a.$('#qs').innerHTML, /лимит на сегодня исчерпан/);
+  // обрыв связи: один повтор, затем понятная ошибка
+  const link = a.cloudLink(LINK);
+  let tries = 0;
+  const drop = (times) => async () => {
+    if (++tries <= times) throw new TypeError('Load failed');
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  fetchNow = drop(1);
+  assert.equal((await a.checkCloud(link)).ok, true);
+  assert.equal(tries, 2);
+  tries = 0;
+  fetchNow = drop(9);
+  await assert.rejects(a.checkCloud(link), /нет связи с облаком/);
+  assert.equal(tries, 2);
   for (const bad of [LINK.replace('https', 'http'), LINK.replace('workers.dev', 'example.com'), LINK.slice(0, 50), 'https://x.workers.dev.evil.com/#' + 'k'.repeat(48)])
     assert.equal(a.cloudLink(bad), null, bad);
 });
@@ -623,7 +639,7 @@ test('Облачная программа: пароль, лимиты, разн�
     return { response: plan };
   });
   assert.equal(retry.calls, 2);
-  assert.deepEqual(retry.body, plan);
+  assert.deepEqual(retry.body, { ...plan, usage: { retry: true } });
   const limit = await call(() => {
     throw Error('3036: You have used up your daily free allocation of 10,000 neurons.');
   });

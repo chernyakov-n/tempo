@@ -37,7 +37,7 @@ function answer(r) {
       v = null;
     }
   }
-  return v && typeof v === 'object' && Array.isArray(v.ops) ? { plan: v } : {};
+  return v && typeof v === 'object' && Array.isArray(v.ops) ? { plan: v, usage: r.usage } : {};
 }
 
 async function ask(env, user) {
@@ -49,6 +49,7 @@ async function ask(env, user) {
       ],
       max_tokens: 4000,
       temperature: 0.2,
+      reasoning_effort: 'low', // быстрее в разы, на коротких командах качества хватает
       ...extra,
     });
   let first;
@@ -64,7 +65,8 @@ async function ask(env, user) {
   }
   if (first.plan || first.long) return first;
   // схему модель не приняла: повторяем, описав её словами
-  return answer(await run(AGS + '\nСхема JSON: ' + JSON.stringify(AGSCH)));
+  const second = answer(await run(AGS + '\nСхема JSON: ' + JSON.stringify(AGSCH)));
+  return { ...second, usage: { ...second.usage, retry: true } };
 }
 /* ошибки, при которых повтор не поможет */
 function reason(e) {
@@ -98,7 +100,7 @@ export default {
     try {
       const r = await ask(env, body.context + '\n\nФраза пользователя: ' + body.text);
       if (r.long) return fail('long', 502);
-      return r.plan ? send({ reply: r.plan.reply, ops: r.plan.ops }) : fail('unclear', 502);
+      return r.plan ? send({ reply: r.plan.reply, ops: r.plan.ops, usage: r.usage }) : fail('unclear', 502);
     } catch (e) {
       const why = reason(e);
       return fail(why || 'model', why === 'limit' || why === 'busy' ? 429 : why === 'large' ? 413 : 502);

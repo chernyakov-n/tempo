@@ -14,7 +14,7 @@ const REASONS = {
   long: 'ответ не поместился, раздели команду на две',
   unclear: 'модель ответила непонятно, попробуй ещё раз',
 };
-async function call(link, init, ms) {
+async function call(link, init, ms, again = true) {
   const ab = new AbortController(),
     t = setTimeout(() => ab.abort(), ms);
   let r, j;
@@ -26,7 +26,10 @@ async function call(link, init, ms) {
     });
     j = await r.json().catch(() => null);
   } catch (e) {
-    throw new Error(e.name === 'AbortError' ? 'облако долго не отвечает' : 'нет связи с облаком');
+    if (e.name === 'AbortError') throw new Error('облако долго не отвечает');
+    // мобильная сеть и VPN иногда рвут соединение. Повтор безопасен: облако только предлагает правки
+    if (again) return call(link, init, ms, false);
+    throw new Error('нет связи с облаком');
   } finally {
     clearTimeout(t);
   }
