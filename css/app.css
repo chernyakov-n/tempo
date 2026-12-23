@@ -1178,6 +1178,72 @@ html.lock body {
 .mb .empty {
   margin: 0;
 }
+.debt-group {
+  margin-bottom: 10px;
+  background: var(--card);
+  border-inline-start: 5px solid var(--over);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.mb[data-direction='in'] .debt-group {
+  border-color: var(--ok);
+}
+.debt-group summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 12px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 12px 14px;
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+}
+.debt-group summary::-webkit-details-marker {
+  display: none;
+}
+.debt-group summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: solid var(--mute);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.debt-group[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.debt-who strong,
+.debt-totals b {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+}
+.debt-totals {
+  text-align: end;
+}
+.debt-totals,
+.ms {
+  font-variant-numeric: tabular-nums;
+}
+.debt-group .card {
+  margin: 0 12px 0 6px;
+  padding: 6px 0;
+  border-radius: 0;
+  border-inline-start: 0;
+  border-top: 1px solid var(--line);
+}
+.debt-group .tx b {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.debt-group .ck span {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+.debt-group .ms {
+  margin-inline-start: 4px;
+}
 .md {
   margin-top: 8px;
 }

@@ -1,21 +1,69 @@
 import { parseDay, today, esc, num, shortDate, $ } from '../core/common.js';
 import { projectsById, debtsById } from '../data/store.js';
-import { formatAmount, rest, debtTotals, MD, formatTotals, openDebts } from '../core/money.js';
+import { formatAmount, rest, debtTotals, MD, formatTotals, debtGroups } from '../core/money.js';
+
+function dueLabel(date) {
+  if (!date) return '';
+  const days = Math.round((parseDay(today) - parseDay(date)) / 864e5);
+  if (days < 0) return 'до ' + esc(shortDate(date));
+  return `<span class="tag red">${days ? `просрочено ${days} дн.` : 'срок сегодня'}</span>`;
+}
+
+function debtDescription(x) {
+  const project = projectsById[x.p]?.name || '';
+  const note = x.n?.trim() || '';
+  if (x.done) return [x.t, [note, project].filter(Boolean).join(' · ')];
+  // Конкретная работа иногда указана только в заметке к общему проекту.
+  const normalize = (s) => s.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru-RU');
+  if (!project || normalize(project) === normalize(x.t) || normalize(note).startsWith(normalize(project))) {
+    return [note || project || 'Без проекта', ''];
+  }
+  return [project, note];
+}
 
 function debtCard(id, x) {
-  const m = [],
-    n = x.due ? Math.round((parseDay(today) - parseDay(x.due)) / 864e5) : 0;
-  if (x.n) m.push(esc(x.n));
-  if (projectsById[x.p]) m.push(esc(projectsById[x.p].name));
+  const [title, note] = debtDescription(x);
+  const m = note ? [esc(note)] : [];
   if (!x.done && num(x.paid))
     m.push(
-      `${x.dir === 'in' ? 'вернули' : 'отдал'} ${formatAmount(num(x.paid), x.cur)} из ${formatAmount(num(x.sum), x.cur)}`,
+      esc(
+        `${x.dir === 'in' ? 'вернули' : 'отдал'} ${formatAmount(num(x.paid), x.cur)} из ${formatAmount(num(x.sum), x.cur)}`,
+      ),
     );
-  const late = x.due && !x.done && n >= 0;
-  if (x.due && !late) m.push('до ' + esc(shortDate(x.due)));
-  return `<div class="card${x.done ? ' done' : ''}" style="--c:${x.dir === 'in' ? 'var(--ok)' : 'var(--over)'}" data-mid="${esc(id)}"><div class="it"><button class="ck" data-mck aria-label="${x.done ? 'Вернуть в список' : 'Закрыть долг'}: ${esc(x.t)}"><span></span></button><button class="tx" data-med><b>${esc(x.t)}</b><span class="meta">${m.join(' · ')}${late ? `<span class="tag red">${n ? `просрочено ${n} дн.` : 'срок сегодня'}</span>` : ''}</span></button><span class="h ms">${esc(formatAmount(x.done ? num(x.sum) : rest(x), x.cur))}</span></div></div>`;
+  if (x.due) m.push(x.done ? 'до ' + esc(shortDate(x.due)) : dueLabel(x.due));
+  const amount = formatAmount(x.done ? num(x.sum) : rest(x), x.cur);
+  const label = [x.t, x.done ? note : title, amount].filter(Boolean).join(', ');
+  return `<div class="card${x.done ? ' done' : ''}" style="--c:${x.dir === 'in' ? 'var(--ok)' : 'var(--over)'}" data-mid="${esc(id)}">
+    <div class="it">
+      <button class="ck" data-mck aria-label="${x.done ? 'Вернуть в список' : 'Закрыть долг'}: ${esc(label)}"><span></span></button>
+      <button class="tx" data-med><b>${esc(title)}</b>${m.length ? `<span class="meta">${m.join(' · ')}</span>` : ''}</button>
+      <span class="h ms">${esc(amount)}</span>
+    </div>
+  </div>`;
+}
+
+const debtCount = new Intl.PluralRules('ru');
+function groupCard({ key, name, entries, totals }, expanded) {
+  const count = entries.length;
+  const word = { one: 'долг', few: 'долга', many: 'долгов' }[debtCount.select(count)];
+  const due = dueLabel(entries[0][1].due);
+  const amounts = Object.entries(totals)
+    .map(([cur, amount]) => `<b>${esc(formatAmount(amount, cur))}</b>`)
+    .join('');
+  return `<details class="debt-group" data-group="${esc(key)}"${expanded.has(key) ? ' open' : ''}>
+    <summary>
+      <span class="debt-who"><strong>${esc(name)}</strong>
+        <span class="meta">${count} ${word}${due ? ' · ' + due : ''}</span>
+      </span>
+      <span class="debt-totals">${amounts}</span>
+    </summary>
+    ${entries.map(([id, debt]) => debtCard(id, debt)).join('')}
+  </details>`;
 }
 function renderMoney() {
+  const expanded = new Set(
+    Array.from(document.querySelectorAll('#v-money details[data-group][open]'), (el) => el.dataset.group),
+  );
   const i = debtTotals('in'),
     o = debtTotals('out', 'rent'),
     r = debtTotals('rent'),
@@ -38,15 +86,21 @@ function renderMoney() {
     );
   $('#mlist').innerHTML = ['in', 'out', 'rent']
     .map((d) => {
-      const l = openDebts(d);
-      return `<div class="mb"><div class="mh"><h3>${MD[d].h}</h3>${l.length ? `<b>${esc(formatTotals(debtTotals(d)))}</b>` : ''}</div>${l.map(([k, x]) => debtCard(k, x)).join('') || `<p class="empty">${MD[d].none}</p>`}${d === 'in' && un.length ? `<details class="md"><summary>Проекты не оплачены, суммы нет: ${un.length}</summary>${un.map(([k, p]) => `<button class="mini" data-mp="${esc(k)}"><span>${esc(p.name)}${p.money === 'half' ? ' · есть предоплата' : ''}</span><small>указать сумму</small></button>`).join('')}</details>` : ''}</div>`;
+      const groups = debtGroups(d);
+      const cards = groups.map((group) => groupCard(group, expanded)).join('');
+      const total = groups.length ? `<b>${esc(formatTotals(debtTotals(d)))}</b>` : '';
+      return `<div class="mb" data-direction="${d}">
+        <div class="mh"><h3>${MD[d].h}</h3>${total}</div>
+        ${cards || `<p class="empty">${MD[d].none}</p>`}
+        ${d === 'in' && un.length ? `<details class="md" data-group="unpriced"${expanded.has('unpriced') ? ' open' : ''}><summary>Проекты не оплачены, суммы нет: ${un.length}</summary>${un.map(([k, p]) => `<button class="mini" data-mp="${esc(k)}"><span>${esc(p.name)}${p.money === 'half' ? ' · есть предоплата' : ''}</span><small>указать сумму</small></button>`).join('')}</details>` : ''}
+      </div>`;
     })
     .join('');
   const dn = Object.entries(debtsById)
     .filter(([, x]) => x.done)
     .sort((a, b) => (b[1].u || 0) - (a[1].u || 0));
   $('#mdone').innerHTML = dn.length
-    ? `<details class="md"><summary>Закрытые: ${dn.length}</summary>${dn.map(([k, x]) => debtCard(k, x)).join('')}</details>`
+    ? `<details class="md" data-group="closed"${expanded.has('closed') ? ' open' : ''}><summary>Закрытые: ${dn.length}</summary>${dn.map(([k, x]) => debtCard(k, x)).join('')}</details>`
     : '';
 }
 

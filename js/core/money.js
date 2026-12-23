@@ -18,11 +18,26 @@ const openDebts = (d) =>
   Object.entries(debtsById)
     .filter(([, x]) => !x.done && x.dir === d)
     .sort((a, b) => (a[1].due || '9').localeCompare(b[1].due || '9') || (a[1].o || 0) - (b[1].o || 0));
-const debtTotals = (...d) => {
-  const r = {};
-  for (const k of d) for (const [, x] of openDebts(k)) r[x.cur] = (r[x.cur] || 0) + rest(x);
-  return r;
-};
+function sumDebts(entries) {
+  const cents = new Map();
+  for (const [, x] of entries) {
+    cents.set(x.cur, (cents.get(x.cur) || 0) + Math.round(rest(x) * 100));
+  }
+  return Object.fromEntries([...cents].map(([cur, total]) => [cur, total / 100]));
+}
+const debtTotals = (...directions) => sumDebts(directions.flatMap(openDebts));
+
+// Сохраняем порядок по ближайшему сроку и исходные записи для редактирования.
+function debtGroups(direction) {
+  const groups = new Map();
+  for (const entry of openDebts(direction)) {
+    const name = entry[1].t.trim().replace(/\s+/g, ' ');
+    const key = direction + ':' + name.toLocaleLowerCase('ru-RU');
+    if (!groups.has(key)) groups.set(key, { key, name, entries: [] });
+    groups.get(key).entries.push(entry);
+  }
+  return [...groups.values()].map((group) => ({ ...group, totals: sumDebts(group.entries) }));
+}
 const formatTotals = (r) =>
   Object.entries(r)
     .filter(([, v]) => v)
@@ -35,4 +50,15 @@ const parseAmount = (v) => {
   return t === '' ? 0 : /^\d+(\.\d+)?$/.test(t) ? Math.round(+t * 100) / 100 : NaN;
 };
 
-export { formatAmount, rest, debtTotals, MD, formatTotals, openDebts, dueDebtCount, parseAmount, CUR };
+export {
+  formatAmount,
+  rest,
+  debtGroups,
+  debtTotals,
+  MD,
+  formatTotals,
+  openDebts,
+  dueDebtCount,
+  parseAmount,
+  CUR,
+};

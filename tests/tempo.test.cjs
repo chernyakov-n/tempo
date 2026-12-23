@@ -378,6 +378,61 @@ test('Режим без API отключает Groq и голосовой API д
   await a.$('#stest').events.click();
   assert.match(a.$('#sst').textContent, /формата ключа/);
 });
+test('Остатки по людям считаются отдельно для каждой валюты и направления', async () => {
+  const data = empty();
+  const base = { t: 'Алексей Петров', dir: 'out', cur: 'USD', sum: 300, paid: 0 };
+  data.debts = {
+    a: { ...base, n: 'Съёмка' },
+    b: { ...base, t: '  Алексей   ПЕТРОВ ', n: 'Монтаж', paid: 12.35 },
+    c: { ...base, cur: 'BYN', sum: 250, paid: 50 },
+    other: { ...base, t: 'Алексей Иванов', sum: 100, due: '2027-01-10' },
+    incoming: { ...base, dir: 'in', sum: 20 },
+    rental: { ...base, dir: 'rent', sum: 5 },
+    closed: { ...base, done: true },
+    removed: { ...base, del: true },
+  };
+  const a = await app({ data });
+  const outgoing = a.debtGroups('out');
+  assert.equal(outgoing.length, 2);
+  assert.equal(outgoing[0].name, 'Алексей Иванов');
+  assert.equal(outgoing[1].entries.length, 3);
+  assert.equal(outgoing[1].totals.USD, 587.65);
+  assert.equal(outgoing[1].totals.BYN, 200);
+  assert.equal(a.debtGroups('in')[0].totals.USD, 20);
+  assert.equal(a.debtGroups('rent')[0].totals.USD, 5);
+  assert.equal(a.debtTotals('out', 'rent').USD, 692.65);
+  assert.equal(a.debtTotals('out', 'rent').BYN, 200);
+});
+test('Раскрытие показывает проекты, сроки, заметки и оплату отдельных записей', async () => {
+  const data = empty();
+  data.projects.p = { name: 'Проект <А>', st: 'active', money: 'unpaid' };
+  const base = { t: 'Студия & Ко', dir: 'in', cur: 'USD', p: 'p', sum: 100, paid: 0 };
+  data.debts = {
+    first: { ...base, n: 'Ролик', due: '2027-01-11' },
+    second: { ...base, n: 'Тизер', sum: 200, paid: 50 },
+  };
+  const a = await app({ data });
+  a.renderMoney();
+  const html = a.$('#mlist').innerHTML;
+  assert.equal((html.match(/class="debt-group"/g) || []).length, 1);
+  assert.match(html, /<strong>Студия &amp; Ко<\/strong>/);
+  assert.match(html, /2 долга/);
+  assert.match(html, /срок сегодня/);
+  assert.match(html, /250 \$/);
+  assert.match(html, /Проект &lt;А&gt;/);
+  assert.match(html, /Ролик/);
+  assert.match(html, /Тизер/);
+  assert.match(html, /вернули 50 \$ из 200 \$/);
+  assert.equal((html.match(/data-mck/g) || []).length, 2);
+  assert.equal((html.match(/data-med/g) || []).length, 2);
+  a.saveDebt('first', { ...data.debts.first, done: true }, 'Закрыто');
+  a.renderMoney();
+  assert.equal(a.debtGroups('in')[0].totals.USD, 150);
+  assert.doesNotMatch(a.$('#mlist').innerHTML, /data-mid="first"/);
+  assert.match(a.$('#mdone').innerHTML, /data-mid="first"/);
+  a.undo();
+  assert.equal(a.debtGroups('in')[0].totals.USD, 250);
+});
 test('Кэш для работы без сети включает все модули и стили', () => {
   const sw = readFileSync(join(__dirname, '../sw.js'), 'utf8');
   for (const folder of ['js', 'css']) {
