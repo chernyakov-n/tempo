@@ -317,6 +317,52 @@ test('Без API можно перенести и завершить задач�
   assert.equal(a.localPlan('закрой монтаж').acts.length, 0);
   assert.equal(a.localPlan('завтра монтаж 2 ч'), null);
 });
+test('Несколько команд и потраченные часы в одной фразе', async () => {
+  const a = await app(); // понедельник, 11.01.2027
+  a.putItem('m', { t: 'Монтаж ролика', d: '2027-01-11' });
+  a.putItem('s', { t: 'Смета', d: '2027-01-11' });
+  a.putItem('c', { t: 'Цветокор', d: '2027-01-11', due: '2027-01-12' });
+  const run = (t) => {
+    const p = a.localPlan(t);
+    return p && Object.fromEntries(p.acts.map((x) => [x.id, { ...x.p }]));
+  };
+  const eq = (t, want) => assert.deepEqual(JSON.parse(JSON.stringify(run(t))), want, t);
+  eq('монтаж на завтра, смету закрой, ушло полтора часа', { m: { d: '2027-01-12' }, s: { done: true, f: 1.5 } });
+  eq('Закрой смету и перенеси монтаж на пятницу', { s: { done: true }, m: { d: '2027-01-15' } });
+  eq('Закрой смету и монтаж', { s: { done: true }, m: { done: true } });
+  eq('Закрой смету. Перенеси её на среду', { s: { done: true, d: '2027-01-13' } });
+  eq('На монтаж ушло 2,5 часа', { m: { f: 2.5 } });
+  eq('монтаж занял 3 часа 20 минут', { m: { f: 3.33 } });
+  eq('Монтаж готов, потратил два с половиной часа', { m: { done: true, f: 2.5 } });
+  eq('Перенеси монтаж на 20 января', { m: { d: '2027-01-20' } });
+  eq('Перенеси монтаж на 25-е', { m: { d: '2027-01-25' } });
+  eq('Смета готова', { s: { done: true } });
+  // часть фразы не понята: остальное предлагаем, о пропуске говорим
+  const partial = a.localPlan('Закрой смету, перенеси созвон на завтра');
+  assert.equal(partial.acts.length, 1);
+  assert.match(partial.reply, /созвон/);
+  assert.match(a.localPlan('Перенеси цветокор на среду').reply, /позже срока/);
+  assert.equal(a.localPlan('ушло 2 часа').acts.length, 0);
+  // это новые задачи, а не команды
+  for (const t of ['завтра монтаж 2 ч', 'Снять бэкстейдж на завтра, 3 часа', 'Созвон с Аней в пятницу', 'монтаж на завтра'])
+    assert.equal(a.localPlan(t), null, t);
+  a.showPlan('x', a.localPlan('смету закрой, ушло полтора часа'));
+  a.applyPlan();
+  assert.equal(a.state.activeItems.s.f, 1.5);
+  assert.equal(a.state.activeItems.s.done, true);
+});
+test('Потраченные часы через ChatGPT и кнопка «Вставить ответ»', async () => {
+  const data = empty();
+  data.items.a = { t: 'Смета' };
+  const a = await app({ data });
+  const session = a.chatRequest('Смета 1,5 часа', 'req');
+  const reply = (fact) => JSON.stringify({ requestId: 'req', ops: [{ op: 'update', ref: 't1', fact, done: 'yes' }] });
+  const plan = a.readChatReply(reply(1.5), session);
+  assert.equal(plan.acts[0].p.f, 1.5);
+  assert.equal(plan.acts[0].p.done, true);
+  assert.throws(() => a.readChatReply(reply(-1), session));
+  assert.throws(() => a.readChatReply(reply('2'), session));
+});
 test('Распределение учитывает сроки и часы, пропускает выходные, отпуск, чужие и фиксированные задачи', async () => {
   const data = empty();
   data.meta = { vacFrom: '2027-01-12', vacTo: '2027-01-12' };

@@ -15,7 +15,7 @@ export function chatRequest(text, requestId) {
     'Верни только один JSON без Markdown. Сохрани значение requestId. Формат ответа:',
     JSON.stringify({ requestId, reply: 'Короткое пояснение по-русски', ops: [] }),
     'В ops не более 40 правок. Создать задачу: {"op":"create","title":"Название","project":"p1","day":"YYYY-MM-DD","hours":1.5}. Изменить: {"op":"update","ref":"t1","day":"YYYY-MM-DD"}. Используй реальные ref и project из списка. Одна правка на задачу.',
-    'Для создания и правки можно указать title, day, time (ЧЧ:ММ), due (дата срока), hours, project, done ("yes" или "no"), subs_add (список строк). Пропусти неизменённые поля. Не удаляй записи. Если есть сомнения, задай вопрос в reply и верни пустой ops.',
+    'Для создания и правки можно указать title, day, time (ЧЧ:ММ), due (дата срока), hours (оценка), fact (сколько часов ушло на самом деле), project, done ("yes" или "no"), subs_add (список строк). Пропусти неизменённые поля. Не удаляй записи. Если есть сомнения, задай вопрос в reply и верни пустой ops.',
     'Береги выходные и отпуск, учитывай часы и сроки. При общей уборке не меняй сроки, статусы, съёмки, делегированные задачи и встречи с фиксированным временем. Не выдумывай длительности.',
     context.text,
     'Запрос пользователя: ' + text,
@@ -41,7 +41,7 @@ export function readChatReply(raw, current) {
     throw Error('Ответ относится к другому запросу. Проверь requestId.');
   if (!Array.isArray(obj.ops) || obj.ops.length > 40) throw Error('Нужен список ops до 40 правок.');
   const seen = new Set(),
-    allowed = new Set(['op', 'ref', 'title', 'day', 'time', 'due', 'hours', 'project', 'done', 'subs_add']);
+    allowed = new Set(['op', 'ref', 'title', 'day', 'time', 'due', 'hours', 'fact', 'project', 'done', 'subs_add']);
   for (const r of obj.ops) {
     if (!r || !['create', 'update'].includes(r.op) || Object.keys(r).some((k) => !allowed.has(k)))
       throw Error('Допустимы только создание и правка задач по образцу.');
@@ -56,7 +56,7 @@ export function readChatReply(raw, current) {
       (r.day != null && validDate(r.day) === null) ||
       (r.due != null && validDate(r.due) === null) ||
       (r.time != null && validTime(r.time) === null) ||
-      (r.hours != null && (!Number.isFinite(r.hours) || r.hours < 0 || r.hours > 300)) ||
+      [r.hours, r.fact].some((h) => h != null && (!Number.isFinite(h) || h < 0 || h > 300)) ||
       (r.done != null && !['yes', 'no'].includes(r.done)) ||
       (r.subs_add != null && (!Array.isArray(r.subs_add) || r.subs_add.some((t) => typeof t !== 'string')))
     )
@@ -88,8 +88,7 @@ $('#chatCopy').addEventListener('click', async () => {
     $('#chatStatus').textContent = 'Скопируй выделенный запрос вручную.';
   }
 });
-$('#chatForm').addEventListener('submit', (e) => {
-  e.preventDefault();
+function checkReply() {
   try {
     const plan = readChatReply($('#chatResponse').value, session),
       text = session.text;
@@ -99,6 +98,29 @@ $('#chatForm').addEventListener('submit', (e) => {
   } catch (err) {
     $('#chatStatus').textContent = err.message;
   }
+}
+$('#chatForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  checkReply();
+});
+/* одна кнопка: взять ответ из буфера и сразу показать правки */
+$('#chatPaste').addEventListener('click', async () => {
+  const current = session;
+  let text = '';
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {}
+  if (!session || session !== current) return;
+  if (!text?.trim()) {
+    $('#chatStatus').textContent = 'Не вижу текста в буфере. Скопируй ответ в ChatGPT или вставь его в поле вручную.';
+    return;
+  }
+  if (text === session.prompt) {
+    $('#chatStatus').textContent = 'В буфере ещё сам запрос. Отправь его в ChatGPT и скопируй ответ.';
+    return;
+  }
+  $('#chatResponse').value = text;
+  checkReply();
 });
 $('#chatDialog').addEventListener('click', (e) => {
   if (e.target === $('#chatDialog')) close();

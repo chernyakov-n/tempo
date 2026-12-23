@@ -79,7 +79,7 @@
         <button id="chatOpen" type="button">С ChatGPT</button>
       </div>
       <p class="hint" id="qs" role="status">
-        Без ключа можно добавить задачу, сказать «Перенеси монтаж на пятницу» или «Закрой смету».
+        Можно несколько команд сразу: «Монтаж на пятницу, смету закрой, ушло 2 часа».
       </p>
     </header>
     <main class="wrap">
@@ -354,8 +354,9 @@
             >1. Запрос с планом<textarea id="chatPrompt" readonly rows="4" spellcheck="false"></textarea>
           </label>
           <button id="chatCopy" type="button" class="btn w">Скопировать запрос</button>
+          <button id="chatPaste" type="button" class="btn w">Вставить ответ</button>
           <label class="w"
-            >2. Вставь ответ ChatGPT<textarea
+            >2. Ответ ChatGPT<textarea
               id="chatResponse"
               rows="5"
               spellcheck="false"
