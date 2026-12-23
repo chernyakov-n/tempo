@@ -48,6 +48,7 @@ function selectDirection(d) {
   });
   $('#mwl').textContent = MD[d].who;
   $('#mpl').textContent = MD[d].paid;
+  $('#mduel').textContent = MD[d].due;
   $('#mnames').innerHTML = [
     ...new Set(
       Object.values(debtsById)
