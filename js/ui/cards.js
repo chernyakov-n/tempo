@@ -65,7 +65,7 @@ function cards(list, section, o = {}) {
       const tail = late
         ? ` <span class="tag red">${plural(late, 'хвост', 'хвоста', 'хвостов')}</span>`
         : '';
-      return `<details class="gr" style="--c:${esc(col(pid))}" data-gr="${esc(key)}"${openGroups.has(key) ? ' open' : ''}><summary><span class="gt"><b>${esc(projectsById[pid].name)}</b><span class="meta">${meta}${tail}</span><span class="gp">${rows.map(([, x]) => esc(x.t)).join(' · ')}</span></span><span class="h">${esc(hr(rows.reduce((s, [, x]) => s + num(x.h), 0)))} ч</span></summary><div class="gl">${rows.map(([i, x]) => card(i, x, { ...o, inside: 1 })).join('')}</div></details>`;
+      return `<details class="gr" style="--c:${esc(col(pid))}" data-gr="${esc(key)}"${openGroups.has(key) ? ' open' : ''}><summary><span class="gt"><b>${esc(projectsById[pid].name)}</b><span class="gp">${rows.map(([, x]) => esc(x.t)).join(' · ')}</span><span class="meta">${meta}${tail}</span></span><span class="h">${esc(hr(rows.reduce((s, [, x]) => s + num(x.h), 0)))} ч</span></summary><div class="gl">${rows.map(([i, x]) => card(i, x, { ...o, inside: 1 })).join('')}</div></details>`;
     })
     .join('');
 }
