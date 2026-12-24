@@ -1333,6 +1333,12 @@ test('Тип задачи угадывается по словам, прежня
   assert.equal(kind('созвон перенеси на вторник', 'meet'), undefined);
   assert.equal(kind('созвон на вторник, это встреча', 'meet'), 'meet');
   const made = (k) => a.validatePlan({ ops: [{ op: 'create', title: 'Ролик', kind: k, day: '2027-01-12' }] }, ctx).acts[0].p;
+  const doer = (text, name) => a.validatePlan({ ops: [{ op: 'create', title: 'Дело', who: name }] }, ctx, text).acts[0].p.w || 'me';
+  assert.equal(doer('завтра созвон с Мариной по ролику', 'Марина'), 'me');
+  assert.equal(doer('встреча со Светой', 'Света'), 'me');
+  assert.equal(doer('созвон с Петей, потом поручи Пете монтаж', 'Петя'), 'Петя');
+  assert.equal(doer('монтаж делает Марина', 'Марина'), 'Марина');
+  assert.equal(doer('снимает Марина', 'Марина'), 'Марина');
   assert.deepEqual([made('send').k, made('send').due, made('life').k, made('work').k], [undefined, '2027-01-12', 'life', undefined]);
 });
 test('Личное не входит в загрузку, но забирает рабочее время, встречи не переносятся сами', async () => {

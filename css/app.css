@@ -98,6 +98,9 @@ button {
   right: calc(8px + env(safe-area-inset-right));
   z-index: 1;
   display: flex;
+  /* при листании заголовок соседнего дня проезжает под значками */
+  background: var(--bg);
+  box-shadow: -8px 0 8px var(--bg);
 }
 .sync,
 .gear {

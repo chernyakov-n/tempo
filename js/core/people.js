@@ -36,4 +36,10 @@ function personIn(text) {
   return order && /^[А-ЯЁA-Z]/.test(order) ? order : '';
 }
 
-export { who, people, cleanName, personIn };
+/* «созвон с Мариной»: с ней встречаются, а не поручают ей. Имя звучит только после «с» */
+function onlyWith(name, text) {
+  const said = [...String(text ?? '').matchAll(/(?:(^|[^а-яёa-z])(со?)\s+)?([а-яёa-z]+)/gi)].filter((m) => samePerson(name, m[3]));
+  return said.length > 0 && said.every((m) => m[2]);
+}
+
+export { who, people, cleanName, personIn, onlyWith };

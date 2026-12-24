@@ -13,7 +13,7 @@ import {
 import { projectsById, activeItems } from '../data/store.js';
 import { cap, isVac, load } from '../core/schedule.js';
 import { view, day } from '../ui/navigation.js';
-import { who, cleanName } from '../core/people.js';
+import { who, cleanName, onlyWith } from '../core/people.js';
 import { KINDS, kindOf, dueOf } from '../core/kinds.js';
 
 /* что видит модель: названия задач и проектов, даты, часы. Заметки и деньги не отправляются */
@@ -137,7 +137,8 @@ function validatePlan(o, c, text) {
     // «keep» и «roma» присылает прежняя версия облачной программы
     const said = agStr(r.who),
       person = cleanName(who({ w: said }));
-    if (said && said !== 'keep' && person !== who(x) && (person || heard('me'))) p.w = person || 'me';
+    if (said && said !== 'keep' && person !== who(x) && (person ? !onlyWith(person, text) : heard('me')))
+      p.w = person || 'me';
     // «send» присылает прежняя версия программы: теперь это монтаж со сроком сдачи
     if (r.kind === 'send' && !id && !p.due && p.d) p.due = p.d;
     if (typeof r.kind === 'string' && Object.hasOwn(KINDS, r.kind) && r.kind !== kindOf(x) && (!id || saidKind(text, x.t)))
