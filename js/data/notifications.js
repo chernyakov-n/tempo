@@ -13,6 +13,7 @@ function scheduleNotifications() {
         ([, x]) =>
           !x.del &&
           !x.done &&
+          !x.run &&
           !closed((database.projects || {})[x.p]) &&
           x.w !== 'roma' &&
           x.d &&

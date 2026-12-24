@@ -1,5 +1,5 @@
 // Офлайн-оболочка: сначала сеть, при отсутствии сети — кэш. Данные GitHub не кэшируются.
-const C = 'tempo-v24';
+const C = 'tempo-v25';
 const assets = [
   './',
   './index.html',
@@ -24,10 +24,12 @@ const assets = [
   './js/assistant/prompt.js',
   './js/assistant/voice.js',
   './js/core/common.js',
+  './js/core/focus.js',
   './js/core/money.js',
   './js/core/payments.js',
   './js/core/projects.js',
   './js/core/schedule.js',
+  './js/core/timer.js',
   './js/data/backup.js',
   './js/data/github.js',
   './js/data/notifications.js',
@@ -41,6 +43,7 @@ const assets = [
   './js/ui/calendar.js',
   './js/ui/cards.js',
   './js/ui/command.js',
+  './js/ui/day.js',
   './js/ui/dialogs.js',
   './js/ui/money.js',
   './js/ui/navigation.js',

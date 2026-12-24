@@ -1,6 +1,7 @@
-import { views, today, parseDay, $, weekdays, shortDate, iso, add } from '../core/common.js';
-import { storage, activeItems, putItem, rebuild } from '../data/store.js';
-import { head, renderDay, renderCalendar } from './calendar.js';
+import { views, today, parseDay, $, shortDate, iso, add } from '../core/common.js';
+import { activeItems, putItem, rebuild } from '../data/store.js';
+import { head, renderCalendar } from './calendar.js';
+import { renderDay } from './day.js';
 import { dueDebtCount } from '../core/money.js';
 import { renderProjects } from './projects.js';
 import { renderMoney } from './money.js';
@@ -14,19 +15,17 @@ let day = today,
   anc = parseDay(today),
   from = null,
   calY = 0;
-$('#dt').textContent = weekdays[parseDay(today).getDay()] + ', ' + shortDate(today);
 const viewHooks = [];
 let shownView = view;
 function onViewChange(fn) {
   viewHooks.push(fn);
 }
-let dmode = storage.get('tempo-dmode') || 't';
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 function render() {
   head();
-  /* «Сегодня» горит только на сегодняшнем дне; у другого дня — вкладка, откуда его открыли */
+  /* у дня, открытого из недели или месяца, горит та вкладка, откуда его открыли */
   if (view === 'day' && day === today) from = null;
-  const act = view !== 'day' ? view : day === today ? 'day' : from;
+  const act = view !== 'day' ? view : from || 'day';
   document
     .querySelectorAll('.tabs [data-v]')
     .forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === act));
@@ -34,10 +33,11 @@ function render() {
   $('#v-cal').hidden = !['week', 'month'].includes(view);
   $('#v-projects').hidden = view !== 'projects';
   $('#v-money').hidden = view !== 'money';
-  $('#helpers').hidden = view === 'money';
+  $('#foot').hidden = view === 'money';
   // словами про деньги понимает только агент, без него остаётся «+ Долг»
-  $('#qa').hidden = $('#qs').hidden = view === 'money' && !agentEnabled();
-  $('#add').textContent = view === 'money' ? '+ Долг' : '+ Задача';
+  $('#qa').hidden = $('#qs').hidden = $('#qh').hidden = view === 'money' && !agentEnabled();
+  $('#add').title = view === 'money' ? 'Новый долг' : 'Новая задача';
+  $('#add').setAttribute('aria-label', $('#add').title);
   {
     const n = dueDebtCount();
     $('#mbd').hidden = !n;
@@ -51,7 +51,7 @@ function render() {
   if (view === 'day') {
     if (document.activeElement?.closest('#dlist .sadd')) {
       pend = true;
-    } else renderDay(day, dmode);
+    } else renderDay(day);
   } else if (view === 'projects') renderProjects();
   else if (view === 'money') renderMoney();
   else renderCalendar(view, anc);
@@ -93,7 +93,7 @@ document.addEventListener('click', (e) => {
     calY = scrollY;
     day = c.dataset.day;
     go('day');
-    scrollTo(0, Math.min(scrollY, Math.max(0, $('.tabs').getBoundingClientRect().top + scrollY - 60)));
+    scrollTo(0, 0);
   }
 });
 document.addEventListener('submit', (e) => {
@@ -109,7 +109,7 @@ document.addEventListener('submit', (e) => {
   activeItems[id] = { ...x, s: [...(x.s || []), { t: v, done: false }] };
   putItem(id, activeItems[id]);
   pend = false;
-  renderDay(day, dmode);
+  renderDay(day);
   document.querySelector(`#dlist [data-id="${CSS.escape(id)}"] .sadd input`)?.focus();
 });
 document.addEventListener('focusout', (e) => {
@@ -117,7 +117,7 @@ document.addEventListener('focusout', (e) => {
     setTimeout(() => {
       if (!document.activeElement?.closest('#dlist .sadd')) {
         pend = false;
-        renderDay(day, dmode);
+        renderDay(day);
       }
     }, 0);
   }
@@ -180,15 +180,10 @@ document.addEventListener('drop', (e) => {
   }
   updateTask(id, { ...x, d }, 'Перенесено на ' + shortDate(d), { ...x });
 });
-$('#dmode').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-dm]');
-  if (!b) return;
-  dmode = b.dataset.dm;
-  storage.set('tempo-dmode', dmode);
-  renderDay(day, dmode);
-});
+/* время идёт: обновляем остаток у текущего дела и линию на дорожке */
 setInterval(() => {
-  if (view === 'day' && dmode === 't' && !document.querySelector('.ov.on')) renderDay(day, dmode);
-}, 60000);
+  if (view === 'day' && !document.querySelector('.ov.on') && !document.activeElement?.closest('#dlist .sadd'))
+    renderDay(day);
+}, 30000);
 
 export { render, day, updateTask, view, onViewChange };

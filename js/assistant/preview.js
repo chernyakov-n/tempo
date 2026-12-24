@@ -150,7 +150,7 @@ function applyPlan() {
   preview = null;
   close();
   kit.apply(acts);
-  $('#qs').textContent = qhint();
+  idle();
   if (config.token) sync(true);
 }
 function applyTasks(acts) {
@@ -306,14 +306,16 @@ function cancelPlan() {
   if (preview.acts.length && !$('#qi').value && preview.text !== 'Навести порядок')
     setCommand(preview.text);
   preview = null;
-  $('#qs').textContent = qhint();
+  idle();
 }
 $('#ac').addEventListener('click', () => close());
 $('#aov').addEventListener('click', (e) => {
   // случайный тап мимо окна не должен стирать ручные правки
   if (e.target === $('#aov') && !preview?.edited) close();
 });
-const QH = $('#qs').textContent,
+// постоянная подсказка в #qh, ход работы и ошибки в #qs
+const idle = () => ($('#qs').textContent = '');
+const QH = $('#qh').textContent,
   qhint = () =>
     view === 'money'
       ? 'Скажи: «Петя вернул сто долларов» или «взял в рентале свет на 300». Покажу записи, ты подтвердишь.'
@@ -325,7 +327,8 @@ function renderCommandBar(keepHint) {
   $('#qi').placeholder =
     view === 'money' ? 'Кто вернул?' : agentEnabled() ? 'Что поменять?' : 'Задача или команда…';
   $('#qi').setAttribute('aria-label', view === 'money' ? 'Долг или оплата словами' : 'Новая задача словами');
-  if (!keepHint) $('#qs').textContent = qhint();
+  $('#qh').textContent = qhint();
+  if (!keepHint) idle();
 }
 onClose(cancelPlan);
 // подсказка своя для задач и для денег; пока идёт запись или агент думает, его строку не трогаем
@@ -357,7 +360,7 @@ async function runAgent(text) {
       pl = money ? validateMoney(o, c, text) : validatePlan(o, c);
     setCommand('');
     $('#qi').blur();
-    $('#qs').textContent = qhint();
+    idle();
     showPlan(text, pl, money ? moneyKit : taskKit);
   } catch (e) {
     $('#qs').innerHTML =

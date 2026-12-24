@@ -1,4 +1,5 @@
-import { today, palette } from '../core/common.js';
+import { today, palette, vivid, num } from '../core/common.js';
+import { stopTimer } from '../core/timer.js';
 
 // Сохраняем старый отпуск до его окончания, если даты ещё не задавали вручную.
 const legacyBreak = today <= '2027-01-09' ? { vacFrom: '2026-12-25', vacTo: '2027-01-09' } : {};
@@ -79,8 +80,13 @@ function acceptRemote(next) {
 }
 
 function putItem(id, data) {
-  const x = { ...data, u: Date.now() };
+  let x = { ...data, u: Date.now() };
   delete x.del;
+  const was = database.items[id];
+  // часы идущего дела поправили руками: дальше считаем от них
+  if (x.run && was?.run === x.run && num(was.f) !== num(x.f)) x.run = Date.now();
+  // дело закрыли из любого места: отсчёт остановлен, время записано
+  if (x.done && x.run) x = stopTimer(x);
   database.items[id] = x;
   activeItems[id] = x;
   persist(true);
@@ -101,7 +107,7 @@ const nextOrder = () => Math.max(0, ...Object.values(activeItems).map((x) => x.o
 function newProject(name) {
   let id = 'p' + Date.now().toString(36);
   while (database.projects[id]) id += 'a';
-  const used = Object.values(projectsById).map((p) => p.c);
+  const used = Object.values(projectsById).map((p) => vivid(p.c));
   const c =
     palette.find((x) => !used.includes(x)) || palette[Object.keys(projectsById).length % palette.length];
   const p = {

@@ -15,6 +15,7 @@ function fit() {
   motion = null;
   // невидимый двойник текста задаёт высоту поля, см. .grow в app.css
   grow.setAttribute('data-t', field.value);
+  box.classList.toggle('has', !!field.value.trim());
   if (!field.value) wide = false;
   else if (!wide && !dictating) {
     // не влезло в одну строку: текст занимает всю ширину, кнопки уходят под него
@@ -53,3 +54,12 @@ field.addEventListener('keydown', (e) => {
   box.requestSubmit();
 });
 window.addEventListener('resize', fit);
+/* строка команды стоит внизу экрана: когда открыта клавиатура, поднимаем её вместе с вкладками */
+const screen = window.visualViewport,
+  lift = () =>
+    document.documentElement.style.setProperty(
+      '--kb',
+      Math.max(0, Math.round(innerHeight - screen.height - screen.offsetTop)) + 'px',
+    );
+screen?.addEventListener('resize', lift);
+screen?.addEventListener('scroll', lift);

@@ -34,6 +34,21 @@ const months = [
   'Декабрь',
 ];
 const palette = [
+  '#c7b2ff',
+  '#ff8f87',
+  '#8fc7ff',
+  '#ff9cc2',
+  '#ffd84d',
+  '#7fdfc8',
+  '#ffb066',
+  '#a2e07f',
+  '#e4cfa3',
+  '#a9b8ff',
+  '#f0a6f0',
+  '#b9c6d3',
+];
+/* в данных лежат прежние пастельные цвета: показываем вместо них яркие, сами данные не трогаем */
+const pastel = [
   '#b9a6ee',
   '#f2a1a1',
   '#9cc9ee',
@@ -47,6 +62,7 @@ const palette = [
   '#e6a8e0',
   '#b8c4cc',
 ];
+const vivid = (c) => (c === '#e8b4b8' ? '#ffb3ba' : palette[pastel.indexOf(c)] || c);
 const shortDate = (s) => {
   if (!s) return '';
   const d = parseDay(s);
@@ -68,6 +84,7 @@ const views = ['day', 'week', 'month', 'projects', 'money'];
 export {
   today,
   palette,
+  vivid,
   parseDay,
   num,
   hr,

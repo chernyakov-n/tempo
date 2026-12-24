@@ -15,12 +15,12 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Темп" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="theme-color" content="#f3f6f1" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#161d19" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@800&family=Sofia+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
@@ -28,87 +28,89 @@
     <link rel="stylesheet" href="./css/app.css" />
   </head>
   <body>
-    <header class="wrap">
-      <div class="hd">
-        <div>
-          <h1>Рабочий темп</h1>
-          <p id="dt"></p>
-          <div class="tools">
-            <button class="sync" id="sy"><i></i><span id="syt">Синхронизировать</span></button
-            ><button class="gear" id="gear" aria-label="Настройки">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="3" />
-                <path
-                  d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-                />
+    <header>
+      <h1 class="vh">Рабочий темп</h1>
+      <div class="tools">
+        <button class="sync" id="sy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 11a8 8 0 0 0-14.3-4M4 13a8 8 0 0 0 14.3 4M5 3v4.5h4.5M19 21v-4.5h-4.5" />
+          </svg>
+          <i></i><span id="syt">Синхронизировать</span>
+        </button>
+        <button class="gear" id="gear" aria-label="Настройки">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path
+            d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+            />
+            </svg>
+        </button>
+      </div>
+      <div class="dock" id="dock">
+        <div class="cmd">
+          <p class="hint" id="qs" role="status"></p>
+          <p class="hint" id="qh">
+            Можно несколько команд сразу: «Монтаж на пятницу, смету закрой, ушло 2 часа».
+          </p>
+          <div class="line">
+            <button class="plus" id="add" type="button" aria-label="Новая задача">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14" />
               </svg>
             </button>
+            <form class="qa" id="qa">
+              <div class="grow" id="qg">
+                <textarea
+                  id="qi"
+                  rows="1"
+                  autocomplete="off"
+                  enterkeyhint="send"
+                  placeholder="Запиши задачу словами…"
+                  aria-label="Новая задача словами"
+                ></textarea>
+              </div>
+              <button type="button" class="mic" id="mic" hidden aria-label="Надиктовать">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <rect x="9" y="3" width="6" height="11" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                </svg></button
+              ><button class="btn main" id="qb">Добавить</button>
+            </form>
           </div>
         </div>
-        <div class="ld">
-          <b id="pct">Загружаю…</b><span id="ldt"></span>
-          <div class="meter" id="meter"><i></i><b></b></div>
-        </div>
+        <nav class="tabs" aria-label="Вид">
+          <button data-v="day">День</button><button data-v="week">Неделя</button
+          ><button data-v="month">Месяц</button><button data-v="projects">Проекты</button
+          ><button data-v="money">Деньги<i id="mbd" hidden></i></button>
+        </nav>
       </div>
-      <nav class="tabs" aria-label="Вид">
-        <button data-v="day">Сегодня</button><button data-v="week">Неделя</button
-        ><button data-v="month">Месяц</button><button data-v="projects">Проекты</button
-        ><button data-v="money">Деньги<i id="mbd" hidden></i></button>
-      </nav>
-      <form class="qa" id="qa">
-        <div class="grow" id="qg">
-          <textarea
-            id="qi"
-            rows="1"
-            autocomplete="off"
-            enterkeyhint="send"
-            placeholder="Запиши задачу словами…"
-            aria-label="Новая задача словами"
-          ></textarea>
-        </div>
-        <button type="button" class="mic" id="mic" hidden aria-label="Надиктовать">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-          >
-            <rect x="9" y="3" width="6" height="11" rx="3" />
-            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-          </svg></button
-        ><button class="btn main" id="qb">Добавить</button>
-      </form>
-      <div id="helpers" class="helpers">
-        <button id="arrange" type="button">Навести порядок</button>
-        <button id="chatOpen" type="button">С ChatGPT</button>
-      </div>
-      <p class="hint" id="qs" role="status">
-        Можно несколько команд сразу: «Монтаж на пятницу, смету закрой, ушло 2 часа».
-      </p>
     </header>
-    <main class="wrap">
+    <main>
       <section id="v-day">
         <div class="cbar">
-          <button class="nb" id="dp" aria-label="Предыдущий день">←</button>
           <h2 id="dh"></h2>
-          <button class="nb" id="dn" aria-label="Следующий день">→</button>
+          <p class="hint" id="dl"></p>
+          <span class="nav"
+            ><button class="nb" id="dp" aria-label="Предыдущий день">←</button
+            ><button class="nb" id="dn" aria-label="Следующий день">→</button></span
+          >
         </div>
-        <p class="hint" id="dl"></p>
-        <div class="lb" id="dlb"><i></i><b></b></div>
-        <div class="seg" id="dmode">
-          <button data-dm="t">По часам</button><button data-dm="l">Списком</button>
+        <div class="track" id="track" aria-hidden="true"></div>
+        <div class="two">
+          <div class="strips" id="dlist"></div>
+          <div class="next" id="dnext"></div>
         </div>
-        <div id="dlist"></div>
       </section>
       <section id="v-cal">
         <div class="cbar">
           <h2 id="ct"></h2>
-          <button class="nb" id="cp" aria-label="Назад">←</button
-          ><button class="nb" id="ctd">Сегодня</button
-          ><button class="nb" id="cn" aria-label="Вперёд">→</button>
+          <p class="hint" id="cs"></p>
+          <span class="nav"
+            ><button class="nb" id="cp" aria-label="Назад">←</button
+            ><button class="nb" id="ctd">Сегодня</button
+            ><button class="nb" id="cn" aria-label="Вперёд">→</button></span
+          >
         </div>
-        <p class="hint" id="cs"></p>
         <div id="grid"></div>
       </section>
       <section id="v-projects">
@@ -130,8 +132,17 @@
         <div id="mlist"></div>
         <div id="mdone"></div>
       </section>
+      <div class="foot" id="foot">
+        <div class="ld">
+          <b id="pct">Загружаю…</b><span id="ldt"></span>
+          <div class="meter" id="meter"><i></i><b></b></div>
+        </div>
+        <div class="helpers">
+          <button id="arrange" type="button">Навести порядок</button>
+          <button id="chatOpen" type="button">С ChatGPT</button>
+        </div>
+      </div>
     </main>
-    <button class="btn main fab" id="add">+ Задача</button>
 
     <div class="ov" id="ov">
       <form class="sheet" id="fm">
@@ -154,7 +165,7 @@
           <label>Срок заказчика<input type="date" id="fdue" /></label>
           <label>Оценка, ч<input type="number" id="fh1" min="0" step="0.5" inputmode="decimal" /></label>
           <label
-            >Ушло по факту, ч<input type="number" id="ff" min="0" step="0.5" inputmode="decimal"
+            >Ушло по факту, ч<input type="number" id="ff" min="0" step="any" inputmode="decimal"
           /></label>
           <label
             >Тип<select id="fk">

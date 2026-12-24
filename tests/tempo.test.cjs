@@ -12,6 +12,8 @@ async function app({
   clipboard,
   bridge,
   page = {},
+  // сколько миллисекунд прошло с полудня: тест двигает часы сам
+  tick = { ms: 0 },
   fetch = () => {
     throw Error('Неожиданный сетевой запрос');
   },
@@ -38,7 +40,7 @@ async function app({
   }
   class Clock extends Date {
     constructor(...args) {
-      super(...(args.length ? args : [date + 'T12:00:00']));
+      super(...(args.length ? args : [+new Date(date + 'T12:00:00') + tick.ms]));
     }
     static now() {
       return +new Clock();
@@ -53,6 +55,7 @@ async function app({
     confirm: () => true,
     history: {},
     scrollY: 0,
+    scrollTo: noop,
     document: {
       querySelector,
       querySelectorAll: () => [],
@@ -1178,7 +1181,8 @@ test('Деньги словами: исправить, удалить, спро�
   assert.equal(a.debtsById.d.done, false);
 });
 
-test('Две задачи проекта собираются в одну карточку, единственная остаётся отдельной', async () => {
+const bar = (html, id) => html.split('data-id="' + id + '"')[1]?.split('</div>')[0] ?? '';
+test('Две задачи проекта собираются в одну полосу, единственная остаётся отдельной', async () => {
   const data = empty();
   data.projects = {
     a: { name: 'Кофейня', c: '#b9a6ee', st: 'active', u: 1 },
@@ -1186,33 +1190,120 @@ test('Две задачи проекта собираются в одну кар
   };
   const task = (t, p, d, o, more) => ({ t, p, d, o, h: 2, w: 'me', k: 'work', u: 1, ...more });
   data.items = {
-    i1: task('Туториал', 'a', '2027-01-11', 1),
-    i2: task('Монтаж', 'b', '2027-01-11', 2),
-    i3: task('Обложка', 'a', '2027-01-08', 3),
-    i4: task('Без проекта 1', '', '2027-01-11', 4),
-    i5: task('Без проекта 2', '', '2027-01-11', 5),
+    i1: task('Туториал', 'a', '2027-01-12', 1),
+    i2: task('Монтаж', 'b', '2027-01-12', 2, { tm: '10:00' }),
+    i3: task('Обложка', 'a', '2027-01-12', 3),
+    i4: task('Без проекта 1', '', '2027-01-12', 4),
+    i5: task('Без проекта 2', '', '2027-01-12', 5),
   };
   const a = await app({ data });
-  a.renderDay('2027-01-11', 'l');
+  a.renderDay('2027-01-12');
   const html = a.$('#dlist').innerHTML;
-  // хвост и задача дня одного проекта стоят вместе, название проекта в группе не повторяется
+  // название проекта в группе не повторяется
   assert.equal(html.match(/<details/g).length, 1);
-  assert.match(html, /data-gr="todo:a"><summary>.*?<b>Кофейня<\/b>.*?2 задачи.*?1 хвост.*?4 ч/);
+  assert.match(html, /data-gr="day:a"><summary.*?<b>4<small> ч<\/small><\/b>.*?<b class="nm">Кофейня<\/b>.*?2 задачи/);
   assert.equal(html.match(/Кофейня/g).length, 1);
   const group = html.slice(html.indexOf('<details'), html.indexOf('</details>'));
   assert.ok(group.includes('data-id="i1"') && group.includes('data-id="i3"'));
-  assert.match(html, /<span class="cn">Пекарня<\/span><b>Монтаж<\/b>/);
+  assert.match(bar(html, 'i2'), /<b class="nm">Пекарня<\/b><span class="tt">Монтаж<\/span>/);
   for (const id of ['i2', 'i4', 'i5']) assert.ok(!group.includes(`data-id="${id}"`));
+  // дело с временем стоит первым; крупного дела и «Начать» на другом дне нет
+  assert.ok(html.indexOf('data-id="i2"') < html.indexOf('data-id="i1"'));
+  assert.ok(!html.includes('class="hero') && !html.includes('data-run'));
 });
-test('На шкале по часам и в неделе видно название проекта', async () => {
+test('Крупно стоит следующее по часам дело, остальные задачи проекта под ним, хвосты в конце', async () => {
+  const data = empty();
+  data.projects = {
+    a: { name: 'Кофейня', c: '#b9a6ee', st: 'active', u: 1 },
+    b: { name: 'Пекарня', c: '#f2a1a1', st: 'active', u: 1 },
+  };
+  const task = (t, p, d, o, more) => ({ t, p, d, o, h: 2, w: 'me', k: 'work', u: 1, ...more });
+  data.items = {
+    old: task('Старый долг', 'b', '2027-01-08', 1, { tm: '09:00' }),
+    i1: task('Туториал', 'a', '2027-01-11', 2, { tm: '9:30' }),
+    i2: task('Монтаж', 'b', '2027-01-11', 3, { tm: '14:00' }),
+    i3: task('Обложка', 'a', '2027-01-08', 4),
+    r: task('Тизер', 'b', '2027-01-11', 5, { w: 'roma' }),
+  };
+  const a = await app({ data });
+  a.renderDay('2027-01-11');
+  let html = a.$('#dlist').innerHTML;
+  assert.match(html, /^<section class="hero"[^>]*data-id="i1".*?Дальше, стояло на 9:30/);
+  assert.match(html, /Ещё 1 задача, 1 хвост/);
+  assert.ok(html.indexOf('data-id="i2"') < html.indexOf('data-id="old"'));
+  assert.ok(html.indexOf('У Ромы') < html.indexOf('data-id="r"'));
+  assert.equal(a.$('#dl').textContent, '4 ч из 6, хвосты 4 ч');
+  // «Другое» предлагает следующее, а когда обошли все — начинает сначала
+  const hero = () => (a.renderDay('2027-01-11'), a.$('#dlist').innerHTML.match(/class="hero[^>]*data-id="(\w+)"/)[1]);
+  const seen = [];
+  for (let n = 0; n < 5; n++) {
+    seen.push(hero());
+    a.skip(seen.at(-1));
+  }
+  assert.deepEqual(seen, ['i1', 'i2', 'old', 'i3', 'i1']);
+});
+test('На дорожке дня и в неделе видны проекты', async () => {
   const data = empty();
   data.projects = { a: { name: 'Кофейня', c: '#b9a6ee', st: 'active', u: 1 } };
   const task = (t, tm, h) => ({ t, p: 'a', d: '2027-01-11', tm, h, w: 'me', k: 'work', u: 1 });
-  data.items = { i1: task('Туториал', '10:00', 2), i2: task('Звонок', '13:00', 0.5) };
+  data.items = { i1: task('Туториал', '10:00', 2), i2: task('Звонок', '11:00', 0.5) };
   const a = await app({ data });
-  a.renderDay('2027-01-11', 't');
-  assert.equal(a.$('#dlist').innerHTML.match(/class="pr"[^>]*>Кофейня</g).length, 2);
+  a.renderDay('2027-01-11');
+  const track = a.$('#track').innerHTML;
+  assert.equal(track.match(/<span>Кофейня<\/span>/g).length, 2);
+  // дела пересекаются по времени и делят высоту
+  assert.equal(track.match(/height:50\.00%/g).length, 2);
+  assert.match(track, /<b style="[^"]*">12:00<\/b>/);
   a.renderCalendar('week', a.parseDay('2027-01-11'));
   // один раз над двумя задачами дня
   assert.equal(a.$('#grid').innerHTML.match(/class="pr"[^>]*>Кофейня</g).length, 1);
+  // прежний пастельный цвет показывается ярким, в данных он прежний
+  assert.ok(track.includes('--c:#c7b2ff') && !track.includes('#b9a6ee'));
+  assert.equal(a.projectsById.a.c, '#b9a6ee');
+});
+
+/* ---------- учёт времени */
+const HOUR = 36e5;
+async function timerApp(items) {
+  const data = empty(),
+    tick = { ms: 0 };
+  for (const [id, x] of Object.entries(items))
+    data.items[id] = { t: id, p: '', d: '2027-01-11', h: 2, w: 'me', k: 'work', u: 1, ...x };
+  const a = await app({ data, tick });
+  a.after = (h) => (tick.ms += h * HOUR);
+  a.hero = () => {
+    a.renderDay('2027-01-11');
+    return a.$('#dlist').innerHTML.split('</section>')[0].replaceAll('\u00a0', ' ');
+  };
+  return a;
+}
+test('Время дела пишется в факт: одно дело идёт, прежнее встаёт на паузу', async () => {
+  const a = await timerApp({ one: {}, two: { f: 1 } });
+  a.startTask('one');
+  assert.match(a.hero(), /Сейчас, до 14:00.*ещё 2 ч.*Готово.*Позже/);
+  a.after(0.5);
+  a.startTask('two');
+  assert.deepEqual([a.activeItems.one.run, a.activeItems.one.f], ['', 0.5]);
+  // у второго дела час уже потрачен
+  assert.match(a.hero(), /data-id="two".*Сейчас, до 13:30.*ещё 1 ч/);
+  a.after(4 / 3);
+  assert.match(a.hero(), /\+20 мин/);
+  a.updateTask('two', { ...a.activeItems.two, done: true });
+  assert.deepEqual([a.activeItems.two.run, a.activeItems.two.f], ['', 2.33]);
+  assert.match(a.hero(), /data-id="one".*На паузе.*ушло 30 мин из 2 ч.*Продолжить/);
+});
+test('Забытый отсчёт не записывает ночь, а правка часов не сбивает идущее дело', async () => {
+  const a = await timerApp({ one: {}, two: {} });
+  a.startTask('one');
+  a.after(20);
+  assert.match(a.hero(), /забыл остановить\?/);
+  a.pauseTask('one');
+  assert.equal(a.activeItems.one.f, 2);
+  a.startTask('two');
+  a.after(1);
+  // «ушло 3 часа» словами: дальше отсчёт идёт от трёх часов
+  a.putItem('two', { ...a.activeItems.two, f: 3 });
+  a.after(0.5);
+  a.pauseTask('two');
+  assert.equal(a.activeItems.two.f, 3.5);
 });

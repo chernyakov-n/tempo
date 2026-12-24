@@ -1,5 +1,5 @@
 import { planMeta, activeItems, projectsById } from '../data/store.js';
-import { today, iso, add, parseDay, num } from './common.js';
+import { today, iso, add, parseDay, num, palette, vivid } from './common.js';
 
 const hasBreak = () => !!planMeta.vacFrom && planMeta.vacFrom <= planMeta.vacTo && today <= planMeta.vacTo;
 const isVac = (d) => !!planMeta.vacFrom && d >= planMeta.vacFrom && d <= planMeta.vacTo;
@@ -24,7 +24,7 @@ const load = (d) =>
   of(d)
     .filter(([, x]) => mine(x) && !x.done)
     .reduce((s, [, x]) => s + num(x.h), 0);
-const col = (id) => projectsById[id]?.c || '#b8c4cc';
+const col = (id) => vivid(projectsById[id]?.c) || palette[11];
 const lc = (l, c) => (l <= c.n ? 'var(--ok)' : l <= c.m ? 'var(--over)' : 'var(--bad)');
 const bar = (el, l, c) => {
   const m = Math.max(c.m, l, 1);

@@ -2,8 +2,36 @@ import { onClose, show, focusPC, close, toast } from '../ui/dialogs.js';
 import { activeItems, projectsById, newProject, nextOrder, deleteItem, putItem } from '../data/store.js';
 import { updateTask, render } from '../ui/navigation.js';
 import { $, esc, today, num, shortDate } from '../core/common.js';
+import { stopTimer, forgotten, span } from '../core/timer.js';
+import { skip, clearSkipped } from '../core/focus.js';
 
-let currentTask = null;
+let currentTask = null,
+  shownFact = '';
+/* сказать, сколько записалось; если отсчёт забыли остановить, время взято из оценки */
+const wrote = (x, stopped) =>
+  num(stopped.f) ? (forgotten(x) ? `, время по оценке: ${span(stopped.f)}` : `, ушло ${span(stopped.f)}`) : '';
+const toTop = () =>
+  scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+/* одновременно идёт только одно дело: прежнее встаёт на паузу с записанным временем */
+function startTask(id) {
+  const at = Date.now();
+  let msg = null;
+  for (const [i, y] of Object.entries(activeItems)) {
+    if (i === id || !y.run) continue;
+    const z = stopTimer(y, at);
+    putItem(i, z);
+    if (!y.done) msg = 'На паузе: ' + y.t + wrote(y, z);
+  }
+  clearSkipped();
+  updateTask(id, { ...activeItems[id], run: at }, msg);
+  toTop();
+}
+function pauseTask(id) {
+  const x = activeItems[id],
+    z = stopTimer(x);
+  skip(id);
+  updateTask(id, z, 'На паузе: ' + x.t + wrote(x, z), { ...x });
+}
 onClose(() => (currentTask = null));
 document.addEventListener('click', (e) => {
   const t = e.target;
@@ -35,7 +63,20 @@ document.addEventListener('click', (e) => {
     }
     if (t.closest('[data-ck]')) {
       const prev = { ...x };
-      updateTask(id, { ...x, done: !x.done }, x.done ? 'Снова в работе' : 'Готово: ' + x.t, prev);
+      if (!x.done) clearSkipped();
+      updateTask(
+        id,
+        { ...x, done: !x.done },
+        x.done ? 'Снова в работе' : 'Готово: ' + x.t + (x.run ? wrote(x, stopTimer(x)) : ''),
+        prev,
+      );
+      return;
+    }
+    if (t.closest('[data-run]')) return startTask(id);
+    if (t.closest('[data-stop]')) return pauseTask(id);
+    if (t.closest('[data-skip]')) {
+      skip(id);
+      render();
       return;
     }
     if (t.closest('[data-ed]')) {
@@ -78,7 +119,9 @@ function openTask(id, pre = {}) {
   fsr();
   $('#fdue').value = x.due || '';
   $('#fh1').value = x.h || '';
-  $('#ff').value = x.f ?? '';
+  // у идущего дела показываем время вместе с текущим отсчётом
+  shownFact = x.run ? stopTimer(x).f : (x.f ?? '');
+  $('#ff').value = shownFact;
   $('#fk').value = x.k || 'work';
   $('#fcap').value = x.cap ?? '';
   $('#fcapw').hidden = (x.k || 'work') !== 'shoot';
@@ -150,7 +193,8 @@ $('#fm').addEventListener('submit', (e) => {
     o: old.o ?? nextOrder(),
   };
   const f = $('#ff').value;
-  x.f = f !== '' ? num(f) : '';
+  // факт не трогали — отсчёт идёт дальше как шёл
+  x.f = f === String(shownFact) ? (old.f ?? '') : f !== '' ? num(f) : '';
   x.tm = $('#ftm').value || '';
   const fv = $('#fsi').value.trim();
   if (fv) fsub.push({ t: fv, done: false });
@@ -180,4 +224,4 @@ $('#fx').addEventListener('click', async () => {
   }, 6000);
 });
 
-export { openTask };
+export { openTask, startTask, pauseTask };
