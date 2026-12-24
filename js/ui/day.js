@@ -14,11 +14,12 @@ import {
   weekdays,
   shortWeekdays,
 } from '../core/common.js';
-import { cap, col, isVac, load, mine, of } from '../core/schedule.js';
+import { cap, col, isVac, load, mine, shooting, todo, of } from '../core/schedule.js';
 import { spent, forgotten, span, HOUR } from '../core/timer.js';
 import { byPlan, openToday, pick } from '../core/focus.js';
-import { projectsById } from '../data/store.js';
-import { byProject } from './cards.js';
+import { activeItems, projectsById } from '../data/store.js';
+import { who } from '../core/people.js';
+import { byProject, details } from './cards.js';
 
 const PLAY =
   '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
@@ -46,7 +47,6 @@ function tags(x) {
       x.due <= today,
     );
   else if (x.k === 'send') tag('сдача');
-  if (x.ask) tag('решить');
   return out.length ? `<span class="tags">${out.join('')}</span>` : '';
 }
 /* мелочи под задачей: подпункты и уже потраченное время */
@@ -77,17 +77,6 @@ const strip = ([id, x], day) =>
 const inner = ([id, x], day) =>
   `<div class="sub" style="${css(x)}" data-id="${esc(id)}"><span class="sh">${num(x.h) ? esc(hr(num(x.h))) + ' ч' : ''}</span><button class="what" data-ed><span class="tt">${esc(x.t)}</span>${tags(x)}${extra(x)}</button>${act(x, day)}</div>`;
 
-/* раскрытые проекты помним, чтобы перерисовка дня их не закрывала */
-const openGroups = new Set();
-document.addEventListener(
-  'toggle',
-  (e) => {
-    const key = e.target.dataset?.gr;
-    if (key) e.target.open ? openGroups.add(key) : openGroups.delete(key);
-  },
-  true,
-);
-const details = (key) => `data-gr="${esc(key)}"${openGroups.has(key) ? ' open' : ''}`;
 const tails = (rows) => {
   const n = rows.filter(([, x]) => isLate(x)).length;
   return n ? plural(n, 'хвост', 'хвоста', 'хвостов') : '';
@@ -142,9 +131,9 @@ function hero([id, x], mates, alone) {
     : `<button class="hb main" data-run>${num(x.f) ? 'Продолжить' : 'Начать'}</button>${alone ? '' : '<button class="hb" data-skip>Другое</button>'}${check(x)}`;
   return `<section class="hero${x.run ? ' run' : ''}" aria-label="${x.run ? 'Текущее дело' : 'Следующее дело'}" style="${css(x)}" data-id="${esc(id)}"><div class="hin"><p class="hl"><span>${esc(label)}</span>${remain ? `<span>${esc(remain)}</span>` : ''}${over ? `<span class="tag on">${esc(over)}</span>` : ''}</p><button class="what" data-ed><b class="nm">${esc(p || x.t)}</b>${p ? `<span class="tt">${esc(x.t)}</span>` : ''}${tags(x)}</button>${subs}<div class="ha">${buttons}</div></div>${mates.length ? `<details class="gr" ${details('hero:' + x.p)}><summary><span>Ещё ${tasks(mates.length)}${late ? ', ' + late : ''}</span><i class="arr"></i></summary>${mates.map((r) => inner(r, today)).join('')}</details>` : ''}</section>`;
 }
-/* сделанное и дела Ромы: тихие серые строки */
+/* сделанное и порученное другим: тихие серые строки. Справа — сколько ушло или кто делает */
 const quiet = ([id, x]) =>
-  `<div class="row${x.done ? ' done' : ''}" style="${css(x)}" data-id="${esc(id)}"><button class="what" data-ed><b class="nm">${esc(projectsById[x.p]?.name || x.t)}</b>${projectsById[x.p] ? `<span class="tt">${esc(x.t)}</span>` : ''}</button><span class="sh">${x.done ? (num(x.f) ? span(num(x.f)) : '') : num(x.h) ? esc(hr(num(x.h))) + ' ч' : ''}</span>${check(x)}</div>`;
+  `<div class="row${x.done ? ' done' : ''}" style="${css(x)}" data-id="${esc(id)}"><button class="what" data-ed><b class="nm">${esc(projectsById[x.p]?.name || x.t)}</b><span class="tt">${[isLate(x) && 'с ' + shortDate(x.d), projectsById[x.p] && x.t].filter(Boolean).map(esc).join(' · ')}</span></button><span class="sh">${who(x) ? esc(who(x)) : num(x.f) ? span(num(x.f)) : ''}</span>${check(x)}</div>`;
 
 /* пересекающиеся по времени дела делят высоту дорожки */
 function lanes(list) {
@@ -203,13 +192,13 @@ const nextDays = (day) =>
     .map((n) => {
       const d = iso(add(parseDay(day), n)),
         dt = parseDay(d),
-        its = of(d).filter(([, x]) => !x.done && x.w !== 'roma'),
+        its = of(d).filter(([, x]) => !x.done && !who(x)),
         l = load(d);
       const note = isVac(d) ? 'отпуск' : l ? hr(l) + ' ч' : its.length ? '' : [0, 6].includes(dt.getDay()) ? 'выходной' : 'свободно';
       const blocks = byProject(its)
         .map(([pid, rows]) => {
-          const h = rows.reduce((s, [, x]) => s + (x.k === 'shoot' ? 0 : num(x.h)), 0),
-            shoot = rows.some(([, x]) => x.k === 'shoot');
+          const h = rows.reduce((s, [, x]) => s + (shooting(x) ? 0 : todo(x)), 0),
+            shoot = rows.some(([, x]) => shooting(x));
           return `<span class="nk" style="--c:${esc(col(rows[0][1].p))};--h:${h || (shoot ? 2 : 0)}"><b>${esc(projectsById[pid]?.name || rows[0][1].t)}</b><small>${shoot ? 'съёмка' : h ? esc(hr(h)) : ''}</small></span>`;
         })
         .join('');
@@ -218,12 +207,12 @@ const nextDays = (day) =>
     .join('');
 
 function dayNote(day, me, late) {
-  if (isVac(day)) return 'Отпуск. Задач нет и не должно быть.';
+  const undone = me.filter(([, x]) => !x.done).length;
+  if (isVac(day)) return undone ? `Отпуск, но в плане ${tasks(undone)}` : 'Отпуск';
   const c = cap(day),
     left = load(day),
     all = me.reduce((s, [, x]) => s + num(x.h), 0),
-    tail = late.reduce((s, [, x]) => s + num(x.h), 0),
-    done = me.some(([, x]) => x.done),
+    tail = late.reduce((s, [, x]) => s + (mine(x) ? todo(x) : 0), 0),
     dt = parseDay(day),
     rel = { [iso(add(parseDay(today), 1))]: 'завтра', [iso(add(parseDay(today), -1))]: 'вчера' }[day];
   const main = !me.length
@@ -231,15 +220,15 @@ function dayNote(day, me, late) {
       ? 'выходной'
       : 'задач нет'
     : !left
-      ? me.every(([, x]) => x.done)
+      ? !undone
         ? 'всё закрыто'
-        : tasks(me.filter(([, x]) => !x.done).length) + ' без оценки'
-      : done
+        : tasks(undone) + (all ? '' : ' без оценки')
+      : left < all
         ? `осталось ${hr(left)} ч из ${hr(all)}`
         : c.n
           ? `${hr(left)} ч из ${hr(c.n)}`
           : `${hr(left)} ч в ${c.m === 8 ? 'выходной' : 'день съёмки'}`;
-  const over = done || !left ? '' : left > c.m ? 'не влезает, что-то двигаем' : c.n && left > c.n ? `перебор ${hr(left - c.n)} ч` : '';
+  const over = !left || left < all ? '' : left > c.m ? 'не влезает, что-то двигаем' : c.n && left > c.n ? `перебор ${hr(left - c.n)} ч` : '';
   return [rel, main, over, tail && `хвосты ${hr(tail)} ч`].filter(Boolean).join(', ');
 }
 
@@ -248,10 +237,16 @@ function renderDay(day) {
     isToday = day === today,
     its = of(day),
     order = (l) => l.sort(byPlan(day));
-  const shoots = order(its.filter(([, x]) => x.k === 'shoot')),
+  // сегодня видно и то, что осталось с прошлых дней: съёмки без галочки и порученное другим
+  const past = isToday ? Object.entries(activeItems).filter(([, x]) => !x.done && x.d && x.d < today) : [],
+    shoot = ([, x]) => shooting(x),
+    given = ([, x]) => who(x);
+  const shoots = order(its.filter(shoot)),
     me = order(its.filter(([, x]) => mine(x))),
-    roma = order(its.filter(([, x]) => x.k !== 'shoot' && x.w === 'roma')),
-    late = isToday ? openToday().filter(([, x]) => x.d < today) : [];
+    others = order([...its, ...past].filter(given)),
+    late = past.filter(([, x]) => mine(x)),
+    // закрытые сегодня хвосты: их день уже прошёл, но работа сделана сейчас
+    caught = isToday ? Object.entries(activeItems).filter(([, x]) => x.done && x.dn === today && x.d !== today && !who(x)) : [];
   const near = dt.getMonth() === parseDay(today).getMonth() && dt.getFullYear() === parseDay(today).getFullYear();
   $('#dh').textContent = near
     ? `${weekdays[dt.getDay()]}, ${dt.getDate()}`
@@ -267,14 +262,14 @@ function renderDay(day) {
     h += hero(main, same, open.length < 2);
     rest = open.filter(([i]) => i !== main[0] && !same.some(([j]) => j === i));
   }
-  h += shoots.filter(([, x]) => !x.done).map((r) => strip(r, day)).join('') + strips(rest, day);
+  h += [...shoots, ...past.filter(shoot)].filter(([, x]) => !x.done).map((r) => strip(r, day)).join('') + strips(rest, day);
   if (!h && !isVac(day)) {
-    const worked = [...me, ...shoots].some(([, x]) => x.done);
+    const worked = [...me, ...shoots, ...caught].some(([, x]) => x.done);
     h = `<p class="fin">${worked ? (isToday ? 'На сегодня всё' : 'Всё закрыто') : [0, 6].includes(dt.getDay()) ? 'Выходной' : 'Задач нет'}</p>`;
   }
-  const done = [...shoots, ...me].filter(([, x]) => x.done);
+  const done = [...shoots, ...me, ...caught].filter(([, x]) => x.done);
   h += done.map(quiet).join('');
-  if (roma.length) h += '<p class="grp">У Ромы</p>' + roma.map(quiet).join('');
+  if (others.length) h += '<p class="grp">Делегировано</p>' + others.map(quiet).join('');
   $('#dlist').innerHTML = h;
   $('#dnext').innerHTML = nextDays(day);
 }

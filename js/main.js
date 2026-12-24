@@ -6,10 +6,10 @@ import { sync, syncUI } from './data/sync.js';
 import { rebuild, config, activeItems } from './data/store.js';
 import { micUI } from './assistant/voice.js';
 import { scheduleNotifications } from './data/notifications.js';
+import './features/taskmenu.js';
 import './features/projects.js';
 import './data/backup.js';
 import './features/settings.js';
-import './assistant/chat.js';
 
 $('#add').addEventListener('click', () =>
   view === 'money' ? openDebt(null) : openTask(null, { d: view === 'day' ? day : today }),

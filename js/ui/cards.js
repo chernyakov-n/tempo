@@ -1,5 +1,6 @@
 import { esc, shortDate } from '../core/common.js';
 import { col } from '../core/schedule.js';
+import { who } from '../core/people.js';
 import { projectsById } from '../data/store.js';
 
 /* название проекта для недели и общих списков */
@@ -23,7 +24,7 @@ const mini = (a) =>
     ? a
         .map(
           ([i, x]) =>
-            `<button class="mini${x.done ? ' dn' : ''}" data-id="${esc(i)}" data-ed><span>${esc(x.t)}${x.w === 'roma' ? ' · Рома' : ''}</span><small>${esc(shortDate(x.d || x.due))}</small></button>`,
+            `<button class="mini${x.done ? ' dn' : ''}" data-id="${esc(i)}" data-ed><span>${esc(x.t)}${who(x) ? ' · ' + esc(who(x)) : ''}</span><small>${esc(shortDate(x.d || x.due))}</small></button>`,
         )
         .join('')
     : '<p class="empty">Пусто</p>';
@@ -35,4 +36,16 @@ const miniByProject = (a) =>
         .join('')
     : mini(a);
 
-export { mini, miniByProject, label, byProject };
+/* раскрытые списки помним, чтобы перерисовка экрана их не закрывала */
+const openLists = new Set();
+document.addEventListener(
+  'toggle',
+  (e) => {
+    const key = e.target.dataset?.gr;
+    if (key) e.target.open ? openLists.add(key) : openLists.delete(key);
+  },
+  true,
+);
+const details = (key) => `data-gr="${esc(key)}"${openLists.has(key) ? ' open' : ''}`;
+
+export { mini, miniByProject, label, byProject, details };

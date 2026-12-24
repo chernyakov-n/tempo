@@ -30,7 +30,8 @@
   min-width: 0;
 }
 html {
-  touch-action: pan-x pan-y;
+  /* вбок листают дни и недели, js/ui/gestures.js */
+  touch-action: pan-y;
   -webkit-text-size-adjust: 100%;
   background: var(--bg);
 }
@@ -790,7 +791,7 @@ main {
   opacity: 0.75;
 }
 
-/* ---------- сделанное и дела Ромы */
+/* ---------- сделанное и порученное другим */
 .row {
   display: flex;
   align-items: center;
@@ -1266,12 +1267,6 @@ main {
 #parch .mini {
   min-height: 44px;
 }
-.pc,
-.mini[data-pid] {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
 
 /* ---------- деньги */
 #v-money #msum,
@@ -1379,8 +1374,16 @@ main {
 .ms {
   font-variant-numeric: tabular-nums;
 }
-.debt-group .card {
-  margin: 0 14px;
+/* раскрытый список: вложен под именем, суммы стоят в одной колонке с итогом */
+.debt-in {
+  margin: 0 42px 0 14px;
+  padding: 0 0 14px 14px;
+  border-left: 3px solid var(--line);
+}
+.debt-in .card {
+  margin: 0;
+}
+.debt-in .card + .card {
   border-top: 1.5px solid var(--line);
 }
 #v-money [data-mid] .it {
@@ -1429,9 +1432,8 @@ main {
   width: 100%;
   margin-top: 12px;
 }
-.debt-group .pay-action {
-  width: calc(100% - 28px);
-  margin: 0 14px 12px;
+.debt-in .pay-action {
+  margin: 10px 0 0;
 }
 .pay-line {
   display: flex;
@@ -1687,6 +1689,18 @@ input[type='checkbox'] {
   flex: none;
   accent-color: light-dark(#2c6e1f, #a2e07f);
 }
+.f .seg {
+  margin: 0;
+}
+#fmore {
+  margin: 0;
+}
+#fmore > .f {
+  margin-top: 6px;
+}
+.f .merr {
+  margin: 0;
+}
 .fsw .subs {
   margin: 0 0 0 -9px;
 }
@@ -1754,7 +1768,6 @@ input[type='checkbox'] {
   margin: 12px 0 0;
 }
 .merr:empty,
-#chatStatus:empty,
 #ar:empty {
   display: none;
 }
@@ -1787,6 +1800,10 @@ input[type='checkbox'] {
 .mi.rd b {
   color: var(--badd);
 }
+.mi.main {
+  background: var(--ink);
+  color: var(--bg);
+}
 .mi.sure {
   background: var(--bad);
 }
@@ -1794,11 +1811,91 @@ input[type='checkbox'] {
 .mi.sure small {
   color: var(--on);
 }
-#chatDialog textarea {
-  resize: vertical;
+
+/* меню задачи по зажатию */
+.tag-h {
+  padding: 4px 10px;
+  background: var(--c);
+  color: var(--on);
 }
-#chatDialog .f {
-  grid-template-columns: minmax(0, 1fr);
+.mrow {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+.mrow .mi {
+  margin: 0;
+  min-height: 52px;
+  border-radius: var(--r);
+  text-align: center;
+}
+.ml {
+  margin: 18px 0 6px;
+  font-size: 15px;
+  color: var(--mute);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips:empty {
+  display: none;
+}
+.chip {
+  position: relative;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--panel);
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+/* поле даты лежит прозрачным поверх кнопки: по нажатию открывается календарь телефона */
+.chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.give {
+  display: flex;
+  gap: 8px;
+}
+.chips:not(:empty) + .give {
+  margin-top: 8px;
+}
+.give input {
+  flex: 1;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--panel);
+  font-size: 17px;
+}
+.give input::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+/* зажатие не должно выделять текст и открывать меню самого телефона */
+[data-id],
+[data-pid] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-id] input {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* ---------- правки помощника */
@@ -1963,6 +2060,7 @@ input[type='checkbox'] {
   .f {
     grid-template-columns: minmax(0, 1fr);
   }
+  #fm .f,
   #mfm .f,
   #payForm .f,
   .f.ae {

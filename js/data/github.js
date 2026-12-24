@@ -12,16 +12,22 @@ async function gh(target, method, body) {
   const u =
     `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/${encodeURIComponent(target.path)}` +
     (method === 'GET' ? '?ref=main' : '');
-  const r = await fetch(u, {
-    method,
-    cache: 'no-store',
-    headers: {
-      Authorization: 'Bearer ' + target.token,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let r;
+  try {
+    r = await fetch(u, {
+      method,
+      cache: 'no-store',
+      headers: {
+        Authorization: 'Bearer ' + target.token,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    // браузер отвечает по-английски «Load failed»: говорим понятно
+    throw Object.assign(new Error('нет сети'), { offline: true });
+  }
   if (!r.ok) {
     const e = new Error(
       r.status === 401

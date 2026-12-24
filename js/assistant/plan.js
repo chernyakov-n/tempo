@@ -13,9 +13,9 @@ import {
 import { projectsById, activeItems } from '../data/store.js';
 import { cap, isVac, load } from '../core/schedule.js';
 import { view, day } from '../ui/navigation.js';
+import { who, cleanName } from '../core/people.js';
 
-const AGK = { work: 'Работа', send: 'Сдача', ops: 'Операционка', shoot: 'Съёмка' },
-  AGW = { me: 'Я', roma: 'Рома' };
+const AGK = { work: 'Работа', send: 'Сдача', ops: 'Операционка', shoot: 'Съёмка' };
 /* что видит модель: названия задач и проектов, даты, часы. Заметки и деньги не отправляются */
 function agentContext(includeClients = true) {
   const pr = {},
@@ -49,7 +49,7 @@ function agentContext(includeClients = true) {
         hours: num(x.h),
         fact: x.f,
         kind: x.k === 'work' ? '' : x.k,
-        who: x.w === 'roma' ? 'roma' : '',
+        who: who(x),
         done: x.done,
         subs: (x.s || []).map((z, i) => i + 1 + '. ' + z.t + (z.done ? ' (готово)' : '')),
       };
@@ -78,7 +78,15 @@ const agNum = (v) =>
   typeof v === 'number' && isFinite(v) && v >= 0 && v <= 300 ? Math.round(v * 100) / 100 : null;
 const agStr = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null);
 const agArr = (v) => (Array.isArray(v) ? v : []);
-function validatePlan(o, c) {
+/* модель часто заполняет «кто», «тип» и «готово» значениями по умолчанию, хотя о них не просили.
+   Сброс к такому значению принимаем, только если он слышен в самой фразе */
+const SAID = {
+  me: /(^|[^а-яё])(я|сам|сама|себе|мне|мной|меня|забер|забир|верн)/i,
+  work: /съ[её]мк|сдач|операцион|работ|обычн|тип/i,
+  no: /верн|откро|переоткр|снова|заново|обратно|не\s+(готов|сдела|сдан|сдал|закры|законч|доделал)|передел|недодел/i,
+};
+function validatePlan(o, c, text) {
+  const heard = (k) => text === undefined || SAID[k].test(text);
   const acts = [];
   let lost = Math.max(0, agArr(o.ops).length - 40);
   for (const r of agArr(o.ops).slice(0, 40)) {
@@ -120,10 +128,14 @@ function validatePlan(o, c) {
     set('due', validDate(r.due));
     set('h', agNum(r.hours));
     set('f', agNum(r.fact));
-    if (typeof r.who === 'string' && Object.hasOwn(AGW, r.who)) set('w', r.who);
-    if (typeof r.kind === 'string' && Object.hasOwn(AGK, r.kind)) set('k', r.kind);
+    // «keep» и «roma» присылает прежняя версия облачной программы
+    const said = agStr(r.who),
+      person = cleanName(who({ w: said }));
+    if (said && said !== 'keep' && person !== who(x) && (person || heard('me'))) p.w = person || 'me';
+    if (typeof r.kind === 'string' && Object.hasOwn(AGK, r.kind) && (!id || r.kind !== 'work' || heard('work')))
+      set('k', r.kind);
     if (r.done === 'yes') set('done', true);
-    if (r.done === 'no') set('done', false);
+    if (r.done === 'no' && heard('no')) set('done', false);
     let np = agStr(r.new_project);
     if (np) {
       const f = Object.entries(projectsById).find(([, q]) => q.name.toLowerCase() === np.toLowerCase());
@@ -153,4 +165,4 @@ function validatePlan(o, c) {
   return { reply: agStr(o.reply) || '', acts, lost };
 }
 
-export { AGW, AGK, agentContext, validatePlan };
+export { AGK, agentContext, validatePlan };

@@ -3,6 +3,7 @@ import {
   activeItems,
   projectsById,
   putItem,
+  revertItem,
   deleteItem,
   newProject,
   database,
@@ -11,11 +12,12 @@ import {
   config,
   rebuild,
 } from '../data/store.js';
-import { AGW, AGK, agentContext, validatePlan } from './plan.js';
-import { isVac, mine, cap } from '../core/schedule.js';
+import { AGK, agentContext, validatePlan } from './plan.js';
+import { isVac, mine, todo, cap } from '../core/schedule.js';
 import { show, close, toast, onClose } from '../ui/dialogs.js';
 import { setCommand } from '../ui/command.js';
 import { track } from '../core/projects.js';
+import { who } from '../core/people.js';
 import { render, view, onViewChange } from '../ui/navigation.js';
 import { sync } from '../data/sync.js';
 import { agentEnabled, cloudEnabled, requestAgent } from './groq.js';
@@ -53,7 +55,7 @@ function taskView(a) {
   f('due', 'Срок', (v) => (v ? agDay(v) : 'нет'));
   f('h', 'Оценка', ch);
   f('f', 'Ушло', ch);
-  f('w', 'Кто', (v) => AGW[v || 'me']);
+  f('w', 'Кто делает', (v) => who({ w: v }) || 'я');
   f('k', 'Тип', (v) => AGK[v || 'work']);
   if (!nw || p.done) f('done', 'Статус', (v) => (v ? 'сделано' : 'в работе'));
   if (a.note) L.push(`<span>В заметку: <b>${esc(a.note)}</b></span>`);
@@ -92,8 +94,8 @@ function workloadWarnings() {
     .map((d) => {
       if (isVac(d)) return `${agDay(d)} — это отпуск`;
       const l = Object.values(S)
-          .filter((x) => x.d === d && mine(x) && !x.done)
-          .reduce((s, x) => s + num(x.h), 0),
+          .filter((x) => x.d === d && mine(x))
+          .reduce((s, x) => s + todo(x), 0),
         c = cap(d);
       return l > c.m ? `${agDay(d)}: выйдет ${hr(l)} ч, предел ${hr(c.m)} ч` : '';
     })
@@ -159,13 +161,7 @@ function applyTasks(acts) {
   let n = 0;
   const prev = (id) => {
     const x = { ...activeItems[id] };
-    back.push(() => {
-      const now = activeItems[id] || {},
-        r = { ...x };
-      for (const k in now)
-        if (!(k in r)) r[k] = Array.isArray(now[k]) ? [] : typeof now[k] === 'boolean' ? false : '';
-      putItem(id, r);
-    });
+    back.push(() => revertItem(id, x));
   };
   acts.forEach((a, i) => {
     if (a.id && !activeItems[a.id]) return;
@@ -200,7 +196,6 @@ function applyTasks(acts) {
             due: '',
             h: 0,
             f: '',
-            ask: false,
             done: false,
             n: '',
             s: [],
@@ -354,10 +349,10 @@ async function runAgent(text) {
   $('#qb').disabled = $('#qi').readOnly = true;
   $('#qs').textContent = 'Думаю…';
   try {
-    // в облако уходит то же, что в ручной обмен: без поля заказчика
+    // в облако заказчики не уходят
     const c = money ? moneyContext() : agentContext(!cloudEnabled()),
       o = await requestAgent(text, c, money ? 'money' : 'tasks'),
-      pl = money ? validateMoney(o, c, text) : validatePlan(o, c);
+      pl = money ? validateMoney(o, c, text) : validatePlan(o, c, text);
     setCommand('');
     $('#qi').blur();
     idle();

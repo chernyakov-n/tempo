@@ -1,6 +1,7 @@
 import { parseDay, today, iso, add, pad } from '../core/common.js';
 import { view, day } from '../ui/navigation.js';
 import { projectsById } from '../data/store.js';
+import { personIn } from '../core/people.js';
 
 /* быстрая запись: фраза → разбор → форма */
 const WDN = [
@@ -75,7 +76,7 @@ function parse(text) {
   if (/съемк|снимаем|снимать/.test(s)) o.k = 'shoot';
   else if (/сдать|отдать|отправить|сдача/.test(s)) o.k = 'send';
   else if (/смет|созвон|позвонить|бронь|забронир|написать|сообщени|счет/.test(s)) o.k = 'ops';
-  if (/(^|[^а-я])ром[аеуы]([^а-я]|$)/.test(s)) o.w = 'roma';
+  o.w = personIn(text) || 'me';
   const project = text.match(/нов(ый|ого)\s+проект[а]?\s*[:\-—]?\s*([^,.;]+)/i);
   if (project) o.newProject = project[2].trim();
   else {

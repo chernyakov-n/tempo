@@ -1,6 +1,7 @@
 import { nativeBridge, database, closed, notifyNative } from './store.js';
 import { parseDay, num, hr } from '../core/common.js';
 import { formatAmount, rest } from '../core/money.js';
+import { who } from '../core/people.js';
 
 /* напоминания в момент начала задачи */
 let nT;
@@ -15,7 +16,7 @@ function scheduleNotifications() {
           !x.done &&
           !x.run &&
           !closed((database.projects || {})[x.p]) &&
-          x.w !== 'roma' &&
+          !who(x) &&
           x.d &&
           /^\d\d?:\d\d$/.test(x.tm || ''),
       )

@@ -1,6 +1,7 @@
 // Правка предложенных изменений до сохранения. Меняем только сам список, база не трогается.
 import { esc, num, validDate, validTime } from '../core/common.js';
 import { activeItems, projectsById } from '../data/store.js';
+import { who, cleanName } from '../core/people.js';
 
 const taskOf = (a) => (a.id && activeItems[a.id]) || {};
 const byOrder = (a, b) => (a[1].o || 0) - (b[1].o || 0);
@@ -30,7 +31,7 @@ function projectOptions(a, now) {
       .sort(byOrder)
       .map(([id, p]) => option(id, p.name, !isNew && id === now))
       .join('') +
-    option('__new', '+ Новый проект…', isNew)
+    option('__new', 'Новый проект', isNew)
   );
 }
 export function editorHtml(a) {
@@ -50,6 +51,7 @@ export function editorHtml(a) {
       : `<label class="w">Название<textarea data-af="t" rows="2">${value(now.t)}</textarea></label>
       <label class="w">Проект<select data-af="p">${projectOptions(a, now.p)}</select></label>
       ${a.np != null ? field('np', 'Название проекта', `value="${value(a.np)}"`, true) : ''}
+      ${field('w', 'Кому поручить', `value="${value(who(now))}" placeholder="Делаю сам"`, true)}
       ${field('d', 'День', `type="date" value="${value(now.d)}"`)}
       ${field('tm', 'Начало', `type="time" value="${value(now.tm && now.tm.padStart(5, '0'))}"`)}
       ${field('due', 'Срок', `type="date" value="${value(now.due)}"`)}
@@ -108,6 +110,10 @@ export function setField(a, key, raw) {
       put('p', raw, x.p ?? '');
     }
     return true;
+  } else if (key === 'w') {
+    const name = cleanName(raw);
+    if (name === who(x)) delete a.p.w;
+    else a.p.w = name || 'me';
   } else if (key === 'np') {
     a.np = raw.trim();
     bad('np', !a.np);

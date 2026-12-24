@@ -1,6 +1,7 @@
 import { $, esc, shortDate } from '../core/common.js';
 import { projectsById, activeItems, planMeta } from '../data/store.js';
-import { mini, miniByProject } from './cards.js';
+import { mini, miniByProject, details } from './cards.js';
+import { who } from '../core/people.js';
 import { left, days } from '../core/projects.js';
 import { col, hasBreak, horizonEnd } from '../core/schedule.js';
 
@@ -28,7 +29,7 @@ function renderProjects() {
                 unpaid: ['не оплачено', 'red'],
                 none: ['без оплаты', ''],
               }[p.money] || ['—', ''];
-              return `<div class="pc" data-pid="${esc(pid)}" style="--c:${esc(col(pid))}"><div class="ph"><h3>${esc(p.name)}</h3><button class="x dt" data-pm="${esc(pid)}" aria-label="Действия: ${esc(p.name)}">⋯</button></div>${p.client ? `<p>${esc(p.client)}</p>` : ''}<div class="pb"><i style="width:${its.length ? (dd / its.length) * 100 : 0}%"></i></div><span class="meta">${dd} из ${its.length} готово <span class="tag ${mo[1]}">${mo[0]}</span></span>${nx ? `<p>Дальше: ${esc(nx[1].t)}${nx[1].d || nx[1].due ? ' · ' + esc(shortDate(nx[1].d || nx[1].due)) : ''}</p>` : ''}${p.note ? `<p>${esc(p.note)}</p>` : ''}<details><summary>Задачи</summary>${mini(its)}</details><div class="row"><button class="btn" data-padd="${esc(pid)}">+ Задача</button></div></div>`;
+              return `<div class="pc" data-pid="${esc(pid)}" style="--c:${esc(col(pid))}"><div class="ph"><h3>${esc(p.name)}</h3><button class="x dt" data-pm="${esc(pid)}" aria-label="Действия: ${esc(p.name)}">⋯</button></div>${p.client ? `<p>${esc(p.client)}</p>` : ''}<div class="pb"><i style="width:${its.length ? (dd / its.length) * 100 : 0}%"></i></div><span class="meta">${dd} из ${its.length} готово <span class="tag ${mo[1]}">${mo[0]}</span></span>${nx ? `<p>Дальше: ${esc(nx[1].t)}${nx[1].d || nx[1].due ? ' · ' + esc(shortDate(nx[1].d || nx[1].due)) : ''}</p>` : ''}${p.note ? `<p>${esc(p.note)}</p>` : ''}<details ${details('project:' + pid)}><summary>Задачи</summary>${mini(its)}</details><div class="row"><button class="btn" data-padd="${esc(pid)}">+ Задача</button></div></div>`;
             })
             .join('') +
           '</div>'
@@ -42,15 +43,18 @@ function renderProjects() {
   $('#parch').innerHTML = ar.length
     ? `<details class="md"${ao ? ' open' : ''}><summary>Архив: ${ar.length}</summary>${ar.map(([i, p]) => `<button class="mini" data-pid="${esc(i)}" data-pm="${esc(i)}"><span>${esc(p.name)}</span><small>удалится через ${days(left(p))}</small></button>`).join('')}</details>`
     : '';
-  const ask = Object.entries(activeItems).filter(([, x]) => !x.done && (x.ask || !x.d));
-  $('#ask').innerHTML = '<h3>Нужно решение</h3>' + miniByProject(ask);
-  $('#roma').innerHTML =
-    '<h3>На Роме</h3>' +
-    miniByProject(
-      Object.entries(activeItems)
-        .filter(([, x]) => x.w === 'roma' && !x.done)
-        .sort((a, b) => (a[1].d || '').localeCompare(b[1].d || '')),
-    );
+  /* пустые списки не показываем */
+  const box = (sel, title, list) => {
+    $(sel).hidden = !list.length;
+    $(sel).innerHTML = `<h3>${title}</h3>` + miniByProject(list);
+  };
+  const open = Object.entries(activeItems).filter(([, x]) => !x.done);
+  box('#nodate', 'Без дня', open.filter(([, x]) => !x.d));
+  box(
+    '#given',
+    'Делегировано',
+    open.filter(([, x]) => who(x)).sort((a, b) => (a[1].d || '').localeCompare(b[1].d || '')),
+  );
   const later = hasBreak() ? planMeta.vacTo : horizonEnd();
   $('#later').innerHTML =
     '<h3>' +

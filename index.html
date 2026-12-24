@@ -116,13 +116,13 @@
       <section id="v-projects" hidden>
         <div class="cbar">
           <h2>Проекты</h2>
-          <button class="btn" id="np">+ Проект</button>
+          <button class="btn" id="np">Новый проект</button>
         </div>
         <div id="projs"></div>
         <div id="parch"></div>
         <div class="cols">
-          <div class="box" id="ask"></div>
-          <div class="box" id="roma"></div>
+          <div class="box" id="nodate"></div>
+          <div class="box" id="given"></div>
           <div class="box" id="later"></div>
         </div>
       </section>
@@ -139,7 +139,6 @@
         </div>
         <div class="helpers">
           <button id="arrange" type="button">Навести порядок</button>
-          <button id="chatOpen" type="button">С ChatGPT</button>
         </div>
       </div>
     </main>
@@ -151,43 +150,46 @@
           <button type="button" class="x" data-close aria-label="Закрыть">×</button>
         </div>
         <div class="f">
-          <label class="w">Что сделать<input id="ft" required /></label>
-          <label>Проект<select id="fp"></select></label>
-          <label id="fpnw" hidden>Название нового проекта<input id="fpn" /></label>
-          <label
-            >Кто<select id="fw">
-              <option value="me">Я</option>
-              <option value="roma">Рома</option>
-            </select></label
-          >
-          <label>День в плане<input type="date" id="fd" /></label>
+          <label class="w">Что сделать<input id="ft" required autocomplete="off" /></label>
+          <label class="w">Проект<select id="fp"></select></label>
+          <label class="w" id="fpnw" hidden>Название проекта<input id="fpn" autocomplete="off" /></label>
+          <label>День<input type="date" id="fd" /></label>
           <label>Начало<input type="time" id="ftm" /></label>
-          <label>Срок заказчика<input type="date" id="fdue" /></label>
-          <label>Оценка, ч<input type="number" id="fh1" min="0" step="0.5" inputmode="decimal" /></label>
-          <label
-            >Ушло по факту, ч<input type="number" id="ff" min="0" step="any" inputmode="decimal"
-          /></label>
-          <label
-            >Тип<select id="fk">
-              <option value="work">Работа</option>
-              <option value="send">Сдача</option>
-              <option value="ops">Операционка</option>
-              <option value="shoot">Съёмка</option>
-            </select></label
-          >
-          <label id="fcapw"
-            >Свободно в день съёмки, ч<input type="number" id="fcap" min="0" step="0.5" inputmode="decimal"
-          /></label>
-          <label class="w rw"><input type="checkbox" id="fa" />Нужно решение</label>
-          <label class="w rw"><input type="checkbox" id="fdn" />Сделано</label>
-          <label class="w">Заметка<textarea id="fn" rows="2"></textarea></label>
-          <div class="w fsw">
-            <label>Подпункты</label>
-            <ul class="subs" id="fsl"></ul>
-            <div class="sadd" style="margin: 0">
-              <input id="fsi" placeholder="+ подпункт" enterkeyhint="done" aria-label="Новый подпункт" />
-            </div>
+          <label>Оценка, ч<input id="fh1" inputmode="decimal" autocomplete="off" /></label>
+          <label>Срок сдачи<input type="date" id="fdue" /></label>
+          <div class="seg w" id="fw" role="group" aria-label="Кто делает">
+            <button type="button" data-w="me">Делаю сам</button
+            ><button type="button" data-w="other">Делегирую</button>
           </div>
+          <label class="w" id="fwnw" hidden
+            >Кому<input id="fwn" list="fwl" autocomplete="off" placeholder="Имя" /></label
+          ><datalist id="fwl"></datalist>
+          <details class="md w" id="fmore">
+            <summary>Ещё</summary>
+            <div class="f">
+              <label
+                >Тип<select id="fk">
+                  <option value="work">Работа</option>
+                  <option value="send">Сдача</option>
+                  <option value="ops">Операционка</option>
+                  <option value="shoot">Съёмка</option>
+                </select></label
+              >
+              <label id="ffw">Ушло, ч<input id="ff" inputmode="decimal" autocomplete="off" /></label>
+              <label id="fcapw"
+                >Свободно в этот день, ч<input id="fcap" inputmode="decimal" autocomplete="off"
+              /></label>
+              <label class="w">Заметка<textarea id="fn" rows="2"></textarea></label>
+              <div class="w fsw">
+                <label for="fsi">Подпункты</label>
+                <ul class="subs" id="fsl"></ul>
+                <div class="sadd">
+                  <input id="fsi" placeholder="+ подпункт" enterkeyhint="done" />
+                </div>
+              </div>
+            </div>
+          </details>
+          <p class="merr w" id="ferr" role="alert"></p>
         </div>
         <div class="acts">
           <button type="button" class="del" id="fx">Удалить</button
@@ -336,6 +338,16 @@
         <div id="pml"></div>
       </div>
     </div>
+    <div class="ov" id="tmv">
+      <div class="sheet" role="dialog" aria-labelledby="tmh">
+        <div class="shh">
+          <h2 id="tmh">Задача</h2>
+          <button type="button" class="x" data-close aria-label="Закрыть">×</button>
+        </div>
+        <p class="note" id="tmt"></p>
+        <div id="tml"></div>
+      </div>
+    </div>
     <div class="ov" id="aov">
       <form class="sheet" id="afm">
         <div class="shh">
@@ -352,49 +364,6 @@
             ><button type="button" class="btn" id="ac">Отмена</button
             ><button class="btn main" id="aok">Применить</button></span
           >
-        </div>
-      </form>
-    </div>
-    <div class="ov" id="chatDialog">
-      <form class="sheet" id="chatForm" role="dialog" aria-labelledby="chatTitle">
-        <div class="shh">
-          <h2 id="chatTitle">С ChatGPT без API</h2>
-          <button type="button" class="x" data-close aria-label="Закрыть">×</button>
-        </div>
-        <div class="seg" id="chatMode" role="group" aria-label="Что передать ChatGPT">
-          <button type="button" id="chatPlan" aria-pressed="true" class="on">Мой план</button>
-          <button type="button" id="chatApp" aria-pressed="false">О приложении</button>
-        </div>
-        <div class="f">
-          <p class="note" id="chatPlanHint">
-            В запросе уже есть правила планирования, твоя команда, задачи, подпункты, проекты и календарь.
-            Проверь текст перед отправкой. Заметки, долги и ключи не добавляются.
-          </p>
-          <p class="note" id="chatAppHint" hidden>
-            Вставь памятку в новый чат и допиши, что хочешь изменить в «Темпе». Личные задачи, долги и текст
-            команды в неё не входят. Ответ в приложение вставлять не нужно.
-          </p>
-          <label class="w"
-            ><span id="chatLabel">1. Запрос с планом</span
-            ><textarea id="chatPrompt" readonly rows="4" spellcheck="false"></textarea>
-          </label>
-          <button id="chatCopy" type="button" class="btn w">Скопировать запрос</button>
-          <button id="chatPaste" type="button" class="btn w">Вставить ответ</button>
-          <label class="w" id="chatAnswer"
-            >2. Ответ ChatGPT<textarea
-              id="chatResponse"
-              rows="5"
-              spellcheck="false"
-              placeholder="JSON из чата"
-            ></textarea>
-          </label>
-          <p class="note" role="status" id="chatStatus"></p>
-        </div>
-        <div class="acts">
-          <a class="lnk" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer"
-            >Открыть ChatGPT ↗</a
-          ><button type="submit" class="btn main" id="chatCheck">Проверить правки</button>
-          <button type="button" class="btn" id="chatDone" data-close hidden>Закрыть</button>
         </div>
       </form>
     </div>
@@ -419,11 +388,11 @@
               placeholder="Оставь пустым для работы без API"
           /></label>
           <p class="note">
-            Со ссылкой агента (https://….workers.dev/#…) команды, названия задач, подпункты, проекты и даты
-            уходят в твою программу в Cloudflare. Из «Денег» уходят только сказанная фраза, даты и названия
+            Со ссылкой агента (https://….workers.dev/#…) команды, названия задач, подпункты, проекты, даты и
+            имена исполнителей уходят в твою программу в Cloudflare. Из «Денег» уходят только сказанная фраза, даты и названия
             проектов: список долгов, заметки и заказчики не отправляются. Ключ Groq
             (gsk_…) отправляет то же и заказчиков в Groq, ключ OpenAI (sk-…) нужен только для голоса. Без
-            них работают простые команды, диктовка телефона и «С ChatGPT».
+            них работают простые команды и диктовка телефона.
           </p>
           <label class="w"
             >Загрузка<select id="shorizon">

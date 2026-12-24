@@ -1,12 +1,21 @@
 import { onClose, show, focusPC, close, toast } from '../ui/dialogs.js';
-import { activeItems, projectsById, newProject, nextOrder, deleteItem, putItem } from '../data/store.js';
-import { updateTask, render } from '../ui/navigation.js';
+import {
+  activeItems,
+  projectsById,
+  newProject,
+  nextOrder,
+  deleteItem,
+  putItem,
+} from '../data/store.js';
+import { updateTask, render, showDay } from '../ui/navigation.js';
 import { $, esc, today, num, shortDate } from '../core/common.js';
 import { stopTimer, forgotten, span } from '../core/timer.js';
 import { skip, clearSkipped } from '../core/focus.js';
+import { who, people, cleanName } from '../core/people.js';
 
 let currentTask = null,
-  shownFact = '';
+  opened = {}, // задача, какой она была при открытии формы
+  shown = {}; // и что стояло в полях
 /* сказать, сколько записалось; если отсчёт забыли остановить, время взято из оценки */
 const wrote = (x, stopped) =>
   num(stopped.f) ? (forgotten(x) ? `, время по оценке: ${span(stopped.f)}` : `, ушло ${span(stopped.f)}`) : '';
@@ -24,6 +33,7 @@ function startTask(id) {
   }
   clearSkipped();
   updateTask(id, { ...activeItems[id], run: at }, msg);
+  showDay(today);
   toTop();
 }
 function pauseTask(id) {
@@ -32,104 +42,157 @@ function pauseTask(id) {
   skip(id);
   updateTask(id, z, 'На паузе: ' + x.t + wrote(x, z), { ...x });
 }
+/* галочка: закрыть дело или вернуть в работу */
+function toggleDone(id) {
+  const x = activeItems[id];
+  if (!x.done) clearSkipped();
+  updateTask(
+    id,
+    { ...x, done: !x.done },
+    x.done ? 'Снова в работе' : 'Готово: ' + x.t + (x.run ? wrote(x, stopTimer(x)) : ''),
+    { ...x },
+  );
+}
+/* w — имя или 'me', если дело возвращается ко мне */
+function assignTask(id, name) {
+  const x = activeItems[id],
+    w = cleanName(name) || 'me';
+  if (who({ w }) === who(x)) return;
+  updateTask(id, { ...x, w }, w === 'me' ? 'Делаешь сам: ' + x.t : `Поручено, ${w}: ${x.t}`, { ...x });
+}
+function removeTask(id) {
+  const prev = activeItems[id];
+  if (!prev) return;
+  deleteItem(id);
+  render();
+  toast(
+    'Удалено: ' + prev.t,
+    () => {
+      putItem(id, prev);
+      render();
+    },
+    6000,
+  );
+}
 onClose(() => (currentTask = null));
 document.addEventListener('click', (e) => {
   const t = e.target;
   const pa = t.closest('[data-padd]');
-  if (pa) {
-    openTask(null, { p: pa.dataset.padd, d: '' });
-    return;
-  }
-  const it = t.closest('[data-id]');
-  if (it) {
-    const id = it.dataset.id,
-      x = activeItems[id];
-    if (!x) return;
-    const sc = t.closest('[data-sck]'),
-      sx = t.closest('[data-sx]');
-    if (sc) {
-      const s = [...(x.s || [])],
-        j = +sc.dataset.sck;
-      s[j] = { ...s[j], done: !s[j].done };
-      updateTask(id, { ...x, s });
-      return;
-    }
-    if (sx) {
-      const prev = { ...x },
-        s = [...(x.s || [])];
-      const [r] = s.splice(+sx.dataset.sx, 1);
-      updateTask(id, { ...x, s }, 'Удалён подпункт: ' + r.t, prev);
-      return;
-    }
-    if (t.closest('[data-ck]')) {
-      const prev = { ...x };
-      if (!x.done) clearSkipped();
-      updateTask(
-        id,
-        { ...x, done: !x.done },
-        x.done ? 'Снова в работе' : 'Готово: ' + x.t + (x.run ? wrote(x, stopTimer(x)) : ''),
-        prev,
-      );
-      return;
-    }
-    if (t.closest('[data-run]')) return startTask(id);
-    if (t.closest('[data-stop]')) return pauseTask(id);
-    if (t.closest('[data-skip]')) {
-      skip(id);
-      render();
-      return;
-    }
-    if (t.closest('[data-ed]')) {
-      openTask(id);
-      return;
-    }
-    if (t.closest('.sadd')) return;
-  }
+  if (pa) return openTask(null, { p: pa.dataset.padd, d: '' });
+  const id = t.closest('[data-id]')?.dataset.id,
+    x = activeItems[id];
+  if (!x) return;
+  const sc = t.closest('[data-sck]');
+  if (sc) {
+    const s = [...(x.s || [])],
+      j = +sc.dataset.sck;
+    s[j] = { ...s[j], done: !s[j].done };
+    updateTask(id, { ...x, s });
+  } else if (t.closest('[data-ck]')) toggleDone(id);
+  else if (t.closest('[data-run]')) startTask(id);
+  else if (t.closest('[data-stop]')) pauseTask(id);
+  else if (t.closest('[data-skip]')) {
+    skip(id);
+    render();
+  } else if (t.closest('[data-ed]')) openTask(id);
 });
+
+/* ---------- форма */
+const NEW = '__new';
+const comma = (v) => (num(v) ? String(num(v)).replace('.', ',') : '');
+/* часы с запятой или точкой; пусто — не указано, ошибка — NaN */
+const hoursIn = (sel) => {
+  const s = $(sel).value.trim().replace(',', '.');
+  if (!s) return '';
+  const v = Number(s);
+  return v >= 0 && v <= 300 ? Math.round(v * 100) / 100 : NaN;
+};
 function fillP(sel) {
+  const option = (id, name) => `<option value="${esc(id)}">${esc(name)}</option>`;
   $('#fp').innerHTML =
-    '<option value="__new">+ Новый проект…</option>' +
+    option('', 'Без проекта') +
     Object.entries(projectsById)
       .filter(([i, p]) => p.st !== 'arch' || i === sel)
       .sort((a, b) => (a[1].o || 0) - (b[1].o || 0))
-      .map(([i, p]) => `<option value="${esc(i)}">${esc(p.name)}</option>`)
-      .join('');
-  $('#fp').value = sel && projectsById[sel] ? sel : '__new';
-  $('#fpnw').hidden = $('#fp').value !== '__new';
+      .map(([i, p]) => option(i, p.name))
+      .join('') +
+    option(NEW, 'Новый проект');
+  $('#fp').value = sel === NEW || projectsById[sel] ? sel : '';
+  $('#fpnw').hidden = $('#fp').value !== NEW;
 }
 $('#fp').addEventListener('change', () => {
-  $('#fpnw').hidden = $('#fp').value !== '__new';
+  $('#fpnw').hidden = $('#fp').value !== NEW;
   if (!$('#fpnw').hidden) $('#fpn').focus();
 });
-$('#fk').addEventListener('change', () => {
-  $('#fcapw').hidden = $('#fk').value !== 'shoot';
+let given = false;
+function setGiven(on) {
+  given = on;
+  document.querySelectorAll('#fw [data-w]').forEach((b) => {
+    const active = (b.dataset.w === 'other') === on;
+    b.classList.toggle('on', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  $('#fwnw').hidden = !on;
+}
+$('#fw').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-w]');
+  if (!b) return;
+  setGiven(b.dataset.w === 'other');
+  if (given) $('#fwn').focus();
 });
+const showKind = () => ($('#fcapw').hidden = $('#fk').value !== 'shoot');
+$('#fk').addEventListener('change', showKind);
+/* что сейчас стоит в полях */
+function readForm() {
+  const left = $('#fsi').value.trim();
+  return {
+    t: $('#ft').value.trim(),
+    p: $('#fp').value,
+    w: (given && cleanName($('#fwn').value)) || 'me',
+    d: $('#fd').value,
+    tm: $('#ftm').value,
+    due: $('#fdue').value,
+    h: hoursIn('#fh1') || 0,
+    f: hoursIn('#ff'),
+    k: $('#fk').value,
+    cap: hoursIn('#fcap'),
+    n: $('#fn').value.trim(),
+    s: left ? [...fsub, { t: left, done: false }] : fsub.map((z) => ({ ...z })),
+  };
+}
 function openTask(id, pre = {}) {
   currentTask = id;
   const x = id ? activeItems[id] : { w: 'me', k: 'work', d: today, ...pre };
+  opened = { ...x };
   $('#fh').textContent = id ? 'Задача' : 'Новая задача';
-  fillP(x.newProject ? '__new' : x.p);
+  fillP(x.newProject ? NEW : x.p);
   $('#fpn').value = x.newProject || '';
   $('#ft').value = x.t || '';
-  $('#fw').value = x.w || 'me';
+  $('#fwn').value = who(x);
+  $('#fwl').innerHTML = people()
+    .map((name) => `<option value="${esc(name)}">`)
+    .join('');
+  setGiven(!!who(x));
   $('#fd').value = x.d || '';
-  $('#ftm').value = x.tm || '';
+  $('#ftm').value = x.tm ? x.tm.padStart(5, '0') : '';
+  $('#fdue').value = x.due || '';
+  $('#fh1').value = comma(x.h);
+  // у идущего дела показываем время вместе с текущим отсчётом
+  $('#ff').value = comma(x.run ? stopTimer(x).f : x.f);
+  $('#ffw').hidden = !id;
+  $('#fk').value = x.k || 'work';
+  $('#fcap').value = x.cap == null ? '' : String(x.cap).replace('.', ',');
+  showKind();
+  $('#fn').value = x.n || '';
   fsub = (x.s || []).map((z) => ({ ...z }));
   $('#fsi').value = '';
   fsr();
-  $('#fdue').value = x.due || '';
-  $('#fh1').value = x.h || '';
-  // у идущего дела показываем время вместе с текущим отсчётом
-  shownFact = x.run ? stopTimer(x).f : (x.f ?? '');
-  $('#ff').value = shownFact;
-  $('#fk').value = x.k || 'work';
-  $('#fcap').value = x.cap ?? '';
-  $('#fcapw').hidden = (x.k || 'work') !== 'shoot';
-  $('#fa').checked = !!x.ask;
-  $('#fdn').checked = !!x.done;
-  $('#fn').value = x.n || '';
+  // редкие поля спрятаны, но написанное в них сразу видно
+  $('#fmore').open = !!(x.n || x.s?.length || x.k === 'shoot');
+  $('#ferr').textContent = '';
   $('#fx').hidden = !id;
   $('#fx').textContent = 'Удалить';
+  shown = readForm();
   show('#ov');
   if (!id) focusPC('#ft');
 }
@@ -166,62 +229,49 @@ $('#fsi').addEventListener('keydown', (e) => {
     }
   }
 });
+/* что не так с полями: текст и поле, куда поставить курсор */
+function formError(now) {
+  if (!now.t) return ['Напиши, что сделать.', '#ft'];
+  if (now.p === NEW && !$('#fpn').value.trim()) return ['Напиши название проекта.', '#fpn'];
+  if (given && now.w === 'me') return ['Напиши, кому поручаешь.', '#fwn'];
+  if (Number.isNaN(hoursIn('#fh1'))) return ['Оценка: число часов, например 1,5.', '#fh1'];
+  if (Number.isNaN(now.f)) return ['Ушло: число часов, например 1,5.', '#ff'];
+  if (now.k === 'shoot' && Number.isNaN(now.cap)) return ['Свободно: число часов, например 3.', '#fcap'];
+  return null;
+}
 $('#fm').addEventListener('submit', (e) => {
   e.preventDefault();
-  let p = $('#fp').value;
-  if (p === '__new') {
-    const n = $('#fpn').value.trim();
-    if (!n) {
-      $('#fpn').focus();
-      return;
-    }
-    p = newProject(n);
+  const now = readForm(),
+    error = formError(now);
+  if (error) {
+    $('#ferr').textContent = error[0];
+    if (['#ff', '#fcap'].includes(error[1])) $('#fmore').open = true;
+    $(error[1]).focus();
+    return;
   }
-  const old = currentTask ? activeItems[currentTask] : {};
-  const x = {
-    ...old,
-    t: $('#ft').value.trim(),
-    p,
-    w: $('#fw').value,
-    d: $('#fd').value,
-    due: $('#fdue').value,
-    h: num($('#fh1').value),
-    k: $('#fk').value,
-    ask: $('#fa').checked,
-    done: $('#fdn').checked,
-    n: $('#fn').value.trim(),
-    o: old.o ?? nextOrder(),
-  };
-  const f = $('#ff').value;
-  // факт не трогали — отсчёт идёт дальше как шёл
-  x.f = f === String(shownFact) ? (old.f ?? '') : f !== '' ? num(f) : '';
-  x.tm = $('#ftm').value || '';
-  const fv = $('#fsi').value.trim();
-  if (fv) fsub.push({ t: fv, done: false });
-  x.s = fsub;
-  const c = $('#fcap').value;
-  if (x.k === 'shoot' && c !== '') x.cap = num(c);
-  else delete x.cap;
-  if (!x.t) return;
-  const id = currentTask || 'i' + Date.now().toString(36);
-  const editing = !!currentTask;
+  const id = currentTask,
+    x = id ? { ...(activeItems[id] || opened) } : { o: nextOrder() };
+  // меняем только то, что поправили в форме: остальное могло прийти с другого устройства, а отсчёт идёт дальше
+  for (const key of Object.keys(now)) {
+    if (key === 'cap' && now.k !== 'shoot') continue;
+    if (!id || JSON.stringify(now[key]) !== JSON.stringify(shown[key])) x[key] = now[key];
+  }
+  if (x.p === NEW) x.p = newProject($('#fpn').value.trim());
   close();
-  updateTask(id, x, editing ? null : 'Добавлено' + (x.d ? ' на ' + shortDate(x.d) : ''));
+  updateTask(
+    id || 'i' + Date.now().toString(36),
+    x,
+    id ? null : 'Добавлено' + (x.d ? ' на ' + shortDate(x.d) : ', день не выбран'),
+  );
 });
-$('#fx').addEventListener('click', async () => {
+$('#fx').addEventListener('click', () => {
   if ($('#fx').textContent === 'Удалить') {
     $('#fx').textContent = 'Точно удалить?';
     return;
   }
-  const id = currentTask,
-    prev = activeItems[id];
+  const id = currentTask;
   close();
-  deleteItem(id);
-  render();
-  toast('Удалено: ' + prev.t, () => {
-    putItem(id, prev);
-    render();
-  }, 6000);
+  removeTask(id);
 });
 
-export { openTask, startTask, pauseTask };
+export { openTask, startTask, pauseTask, toggleDone, assignTask, removeTask };

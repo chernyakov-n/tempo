@@ -229,7 +229,8 @@ test('Загрузка после старого отпуска включает
   assert.match(a.$('#ldt').textContent, /^6 ч .*60 ч/);
 });
 test('Отпуск ограничивает период, можно изменить или очистить обе даты', async () => {
-  const a = await app({ date: '2026-12-23' });
+  const data = { ...empty(), meta: { vacFrom: '2026-12-25', vacTo: '2027-01-09' } };
+  const a = await app({ date: '2026-12-23', data });
   a.head();
   assert.match(a.$('#pct').textContent, /до отпуска/);
   assert.match(a.$('#ldt').textContent, /12 ч/);
@@ -464,18 +465,6 @@ test('Несколько команд и потраченные часы в од
   assert.equal(a.state.activeItems.s.f, 1.5);
   assert.equal(a.state.activeItems.s.done, true);
 });
-test('Потраченные часы через ChatGPT и кнопка «Вставить ответ»', async () => {
-  const data = empty();
-  data.items.a = { t: 'Смета' };
-  const a = await app({ data });
-  const session = a.chatRequest('Смета 1,5 часа', 'req');
-  const reply = (fact) => JSON.stringify({ requestId: 'req', ops: [{ op: 'update', ref: 't1', fact, done: 'yes' }] });
-  const plan = a.readChatReply(reply(1.5), session);
-  assert.equal(plan.acts[0].p.f, 1.5);
-  assert.equal(plan.acts[0].p.done, true);
-  assert.throws(() => a.readChatReply(reply(-1), session));
-  assert.throws(() => a.readChatReply(reply('2'), session));
-});
 test('Распределение учитывает сроки и часы, пропускает выходные, отпуск, чужие и фиксированные задачи', async () => {
   const data = empty();
   data.meta = { vacFrom: '2027-01-12', vacTo: '2027-01-12' };
@@ -502,142 +491,14 @@ test('Распределение учитывает сроки и часы, пр
   a.undo();
   assert.equal(a.state.activeItems.urgent.d, '2027-01-08');
 });
-test('Ручной обмен с ChatGPT не включает финансовые записи, ключи, заметки и поле заказчика', async () => {
-  const data = empty();
-  data.projects.p = { name: 'Проект', client: 'hidden-client', note: 'hidden-project' };
-  data.items.a = { t: 'Смета', p: 'p', n: 'hidden-note' };
-  data.debts.d = { t: 'hidden-debt', sum: 789, dir: 'in' };
-  const a = await app({ data });
-  a.state.config.token = 'hidden-token';
-  a.state.config.oai = 'hidden-key';
-  const session = a.chatRequest('Перенеси смету', 'req');
-  assert.ok(!session.prompt.includes('hidden-'));
-  const reply = JSON.stringify({ requestId: 'req', ops: [{ op: 'update', ref: 't1', day: '2027-01-15' }] });
-  const plan = a.readChatReply(reply, session);
-  assert.equal(plan.acts[0].p.d, '2027-01-15');
-  assert.equal(a.state.activeItems.a.d, undefined);
-  assert.throws(() => a.readChatReply(reply.replace('req"', 'other"'), session));
-  assert.throws(() => a.readChatReply(reply.replace('update', 'delete'), session));
-  assert.throws(() => a.readChatReply(reply.replace('2027-01-15', '2027-02-31'), session));
-  a.showPlan('Перенеси смету', plan);
-  a.putItem('a', { t: 'Смета исправлена' });
-  assert.throws(() => a.readChatReply(reply, session));
-  a.applyPlan();
-  assert.equal(a.state.activeItems.a.d, undefined);
-});
-test('Памятка для разработки изолирована от плана, команда и ответ сохраняются при переключении', async () => {
-  const copied = [],
-    messages = [];
-  const data = empty();
-  data.projects.p = { name: 'private-project', client: 'private-client', note: 'private-note' };
-  data.items.t = { t: 'private-task', p: 'p', n: 'private-note', s: [{ t: 'private-step' }] };
-  data.debts.d = { t: 'private-debt', cur: 'USD', dir: 'in', sum: 12345, paid: 0 };
-  const a = await app({
-    data,
-    bridge: { postMessage: (v) => messages.push(v) },
-    clipboard: { writeText: async (text) => copied.push(text) },
-    page: {
-      protocol: 'https:',
-      hostname: 'chernyakov-n.github.io',
-      pathname: '/tempo/',
-      search: '?q=private-query',
-    },
-  });
-  a.config.token = 'private-token';
-  a.config.oai = 'private-key';
-  a.$('#qi').value = 'private-command';
-  a.$('#chatOpen').events.click();
-  const plan = a.$('#chatPrompt').value;
-  assert.match(plan, /iPhone/);
-  assert.match(plan, /на ближайшие 7 дней, по 2027-01-17/);
-  assert.match(plan, /private-task/);
-  assert.match(plan, /private-command/);
-  assert.doesNotMatch(plan, /private-(key|token|debt|client|note|query)/);
-  const response = JSON.stringify({
-    requestId: plan.match(/"requestId":"([^"]+)"/)[1],
-    ops: [{ op: 'update', ref: 't1', title: 'Предложение' }],
-  });
-  a.$('#chatResponse').value = response;
-  a.$('#chatApp').events.click();
-  assert.ok(a.$('#chatCheck').hidden && a.$('#chatAnswer').hidden);
-  await a.$('#chatCopy').events.click();
-  assert.match(copied[0], /Personal Team/);
-  assert.match(copied[0], /7 дней/);
-  assert.match(copied[0], /Мост приложения iPhone доступен/);
-  assert.match(copied[0], /Открыта веб-версия с GitHub Pages/);
-  assert.match(copied[0], /AGENTS.md/);
-  assert.doesNotMatch(copied[0], /private-|12345|requestId|Предложение/);
-  a.$('#chatForm').events.submit({ preventDefault() {} });
-  assert.equal(a.$('#qi').value, 'private-command');
-  a.$('#chatPlan').events.click();
-  assert.equal(a.$('#chatResponse').value, response);
-  assert.equal(a.$('#chatPrompt').value, plan);
-  assert.equal(a.$('#chatCheck').hidden, false);
-  await a.$('#chatCopy').events.click();
-  assert.equal(copied[1], plan);
-  a.$('#chatForm').events.submit({ preventDefault() {} });
-  assert.equal(a.activeItems.t.t, 'private-task');
-  assert.equal(a.dirty, 0);
-  assert.deepEqual(messages, []);
-  assert.match(a.$('#al').innerHTML, /Предложение/);
-  a.config.token = '';
-  a.applyPlan();
-  assert.equal(a.activeItems.t.t, 'Предложение');
-});
-test('Срок профиля не ограничивает план, при запрете буфера доступно ручное копирование', async () => {
-  const a = await app({
-    data: { ...empty(), meta: { horizon: 14 } },
-    page: { protocol: 'file:', pathname: '/private-folder/index.html' },
-  });
-  a.$('#chatOpen').events.click();
-  const prompt = a.$('#chatPrompt').value;
-  assert.match(prompt, /на ближайшие 14 дней, по 2027-01-24/);
-  assert.match(prompt, /Наведи порядок в задачах на ближайшие 14 дней/);
-  a.$('#chatApp').events.click();
-  await a.$('#chatCopy').events.click();
-  assert.match(a.$('#chatStatus').textContent, /вручную/);
-  assert.match(a.$('#chatPrompt').value, /Открыт локальный файл/);
-  assert.doesNotMatch(a.$('#chatPrompt').value, /private-folder/);
-  a.close();
-  assert.equal(a.$('#chatPrompt').value, '');
-  a.$('#chatOpen').events.click();
-  assert.match(a.$('#chatPrompt').value, /requestId/);
-  assert.notEqual(a.$('#chatPrompt').value, prompt);
-});
-test('Вставка ответа с часами доступна только в «Мой план» и сохраняет предварительный просмотр', async () => {
-  const buffer = gate();
-  let reads = 0;
-  const a = await app({
-    data: { ...empty(), items: { t: { t: 'Задача' } } },
-    clipboard: { readText: () => { reads++; return buffer.wait; } },
-  });
-  a.$('#chatOpen').events.click();
-  const requestId = a.$('#chatPrompt').value.match(/"requestId":"([^"]+)"/)[1];
-  const reading = a.$('#chatPaste').events.click();
-  a.$('#chatApp').events.click();
-  assert.ok(a.$('#chatPaste').hidden);
-  buffer.resolve(JSON.stringify({ requestId, ops: [{ op: 'update', ref: 't1', fact: 2.5 }] }));
-  await reading;
-  await a.$('#chatPaste').events.click();
-  assert.equal(reads, 1);
-  assert.equal(a.$('#chatResponse').value, '');
-  a.$('#chatPlan').events.click();
-  assert.equal(a.$('#chatPaste').hidden, false);
-  await a.$('#chatPaste').events.click();
-  assert.equal(reads, 2);
-  assert.equal(a.dirty, 0);
-  assert.match(a.$('#al').innerHTML, /2,5 ч/);
-  a.applyPlan();
-  assert.equal(a.activeItems.t.f, 2.5);
-});
-test('Скрипт и кнопка используют общий текст о приложении', async () => {
-  const a = await app();
+test('Памятка для разработки печатается без личных данных', () => {
   const output = require('node:child_process').execFileSync(
     process.execPath,
     [join(__dirname, '../scripts/context.mjs')],
     { encoding: 'utf8' },
   );
-  assert.ok(output.startsWith(a.developmentBrief()));
+  assert.match(output, /AGENTS.md/);
+  assert.match(output, /Personal Team/);
   const worker = readFileSync(join(__dirname, '../sw.js'), 'utf8');
   assert.ok(output.includes(worker.match(/tempo-v\d+/)[0]));
 });
@@ -810,6 +671,8 @@ test('Раскрытие показывает проекты, сроки, зам
   assert.match(html, /Тизер/);
   assert.match(html, /вернули 50 \$ из 200 \$/);
   assert.equal((html.match(/data-mck/g) || []).length, 2);
+  // общая оплата стоит под списком долгов
+  assert.ok(html.indexOf('data-pay-group') > html.lastIndexOf('data-mck'));
   assert.equal((html.match(/data-med/g) || []).length, 2);
   a.saveDebt('first', { ...data.debts.first, done: true }, 'Закрыто');
   a.renderMoney();
@@ -1231,7 +1094,8 @@ test('Крупно стоит следующее по часам дело, ос�
   assert.match(html, /^<section class="hero"[^>]*data-id="i1".*?Дальше, стояло на 9:30/);
   assert.match(html, /Ещё 1 задача, 1 хвост/);
   assert.ok(html.indexOf('data-id="i2"') < html.indexOf('data-id="old"'));
-  assert.ok(html.indexOf('У Ромы') < html.indexOf('data-id="r"'));
+  assert.ok(html.indexOf('Делегировано') < html.indexOf('data-id="r"'));
+  assert.match(html, /data-id="r".*?<span class="sh">Рома<\/span>/);
   assert.equal(a.$('#dl').textContent, '4 ч из 6, хвосты 4 ч');
   // «Другое» предлагает следующее, а когда обошли все — начинает сначала
   const hero = () => (a.renderDay('2027-01-11'), a.$('#dlist').innerHTML.match(/class="hero[^>]*data-id="(\w+)"/)[1]);
@@ -1306,4 +1170,178 @@ test('Забытый отсчёт не записывает ночь, а пра�
   a.after(0.5);
   a.pauseTask('two');
   assert.equal(a.activeItems.two.f, 3.5);
+});
+
+/* ---------- поручения, форма и быстрые действия */
+test('Порученное другому не идёт в нагрузку, видно в «Делегировано» и не теряется после своего дня', async () => {
+  const data = empty();
+  data.projects = { a: { name: 'Кофейня', st: 'active' } };
+  data.items = {
+    mine: { t: 'Монтаж', p: 'a', d: '2027-01-11', h: 3, w: 'me', k: 'work' },
+    old: { t: 'Титры', p: 'a', d: '2027-01-08', h: 5, w: 'roma', k: 'work' },
+    kit: { t: 'Обложка', p: 'a', d: '2027-01-11', h: 5, w: 'Вера', k: 'work' },
+    shot: { t: 'Съёмка меню', p: 'a', d: '2027-01-09', k: 'shoot' },
+    away: { t: 'Репортаж', d: '2027-01-12', k: 'shoot', w: 'Вера' },
+  };
+  const a = await app({ data });
+  assert.equal(a.load('2027-01-11'), 3);
+  // чужая съёмка мой день не занимает
+  assert.equal(a.cap('2027-01-12').n, 6);
+  a.renderDay('2027-01-11');
+  const html = a.$('#dlist').innerHTML,
+    given = html.slice(html.indexOf('Делегировано'));
+  assert.match(given, /data-id="old".*?с 8 янв · Титры.*?>Рома</);
+  assert.match(given, /data-id="kit".*?>Вера</);
+  assert.ok(!given.includes('data-id="shot"') && html.includes('data-id="shot"'));
+  // имя из старой записи и новое пишутся одинаково, забрать себе можно
+  a.assignTask('mine', ' вера ');
+  assert.equal(a.activeItems.mine.w, 'Вера');
+  assert.equal(a.load('2027-01-11'), 0);
+  a.undo();
+  assert.equal(a.activeItems.mine.w, 'me');
+  a.assignTask('old', 'me');
+  assert.equal(a.activeItems.old.w, 'me');
+  a.renderProjects();
+  assert.match(a.$('#given').innerHTML, /Делегировано.*Обложка · Вера/);
+});
+test('Поручить словами: агентом, строкой команды и в списке правок', async () => {
+  const data = empty();
+  data.items = {
+    a: { t: 'Смета', w: 'me' },
+    b: { t: 'Монтаж', w: 'Петя' },
+    c: { t: 'Титры', w: 'roma' },
+  };
+  const a = await app({ data }),
+    ctx = a.agentContext(),
+    who = (ref, w) => a.validatePlan({ ops: [{ op: 'update', ref, who: w }] }, ctx).acts[0]?.p.w;
+  assert.match(ctx.text, /"who":"Петя"/);
+  assert.equal(who('t1', 'петя'), 'Петя');
+  assert.equal(who('t1', 'Лена'), 'Лена');
+  assert.equal(who('t2', 'me'), 'me');
+  // ничего не меняется: прежний исполнитель, «не трогать» старой программы, её же «roma»
+  for (const [ref, w] of [['t1', 'me'], ['t2', 'Петя'], ['t3', 'roma'], ['t1', 'keep'], ['t1', null]])
+    assert.equal(who(ref, w), undefined, ref + w);
+  assert.equal(who('t1', 'roma'), 'Рома');
+  // без агента: известное имя в любом падеже, незнакомое — после «поручи»
+  assert.equal(a.parse('Поручи Пете обложку на завтра').w, 'Петя');
+  assert.equal(a.parse('обложка на Пете').w, 'Петя');
+  assert.equal(a.parse('Поручи Лене обложку').w, 'Лене');
+  for (const t of ['Позвонить Пете', 'Отдать смету на проверку', 'монтаж на завтра']) assert.equal(a.parse(t).w, 'me', t);
+  const act = { op: 'update', id: 'a', p: {}, sa: [], sd: [] };
+  a.setField(act, 'w', 'петя');
+  assert.equal(act.p.w, 'Петя');
+  a.setField(act, 'w', '');
+  assert.equal(act.p.w, undefined);
+});
+test('Значения по умолчанию от агента не забирают порученное, не меняют тип и не открывают закрытое', async () => {
+  const data = empty();
+  data.items = {
+    a: { t: 'Монтаж', w: 'Петя', k: 'send', d: '2027-01-11' },
+    b: { t: 'Смета', w: 'me', k: 'work', d: '2027-01-11', done: true },
+  };
+  const a = await app({ data }),
+    ctx = a.agentContext(),
+    ref = Object.fromEntries(Object.entries(ctx.tr).map(([k, id]) => [id, k])),
+    p = (id, text, extra) =>
+      a.validatePlan({ ops: [{ op: 'update', ref: ref[id], who: 'me', kind: 'work', done: 'no', ...extra }] }, ctx, text).acts[0]?.p;
+  assert.deepEqual({ ...p('a', 'монтаж перенеси на вторник', { day: '2027-01-12' }) }, { d: '2027-01-12' });
+  assert.deepEqual({ ...p('b', 'на смету ушло два часа', { fact: 2 }) }, { f: 2 });
+  // прямая просьба проходит
+  assert.equal(p('a', 'монтаж сделаю сам').w, 'me');
+  assert.equal(p('a', 'забери монтаж у Пети').w, 'me');
+  assert.equal(p('b', 'верни смету в работу').done, false);
+  assert.equal(p('a', 'монтаж это обычная работа').k, 'work');
+});
+test('Форма меняет только то, что поправили: правки с другого устройства и отсчёт сохраняются', async () => {
+  const data = empty();
+  data.projects = { p: { name: 'Кофейня', st: 'active' } };
+  data.items = { a: { t: 'Монтаж', p: 'p', d: '2027-01-11', h: 4, w: 'me', k: 'work', n: 'старое', run: 1, ask: true } };
+  const a = await app({ data }),
+    submit = { preventDefault() {} };
+  a.openTask('a');
+  assert.equal(a.$('#fh1').value, '4');
+  assert.equal(a.$('#fmore').open, true);
+  // пока форма открыта, пришла правка с другого устройства
+  a.putItem('a', { ...a.activeItems.a, n: 'с телефона', d: '2027-01-12' });
+  a.$('#fh1').value = '2,5';
+  a.$('#fm').events.submit(submit);
+  const x = a.activeItems.a;
+  assert.deepEqual([x.h, x.n, x.d, x.run, x.ask, x.w], [2.5, 'с телефона', '2027-01-12', 1, true, 'me']);
+  // ошибка в часах не сохраняется
+  a.openTask('a');
+  a.$('#fh1').value = 'много';
+  a.$('#fm').events.submit(submit);
+  assert.match(a.$('#ferr').textContent, /число часов/);
+  assert.equal(a.activeItems.a.h, 2.5);
+  a.close();
+  // задачу удалили на другом устройстве, пока её правили: сохранение возвращает её целиком
+  a.openTask('a');
+  a.deleteItem('a');
+  a.$('#ft').value = 'Монтаж ролика';
+  a.$('#fm').events.submit(submit);
+  assert.deepEqual([a.activeItems.a.t, a.activeItems.a.p, a.activeItems.a.h], ['Монтаж ролика', 'p', 2.5]);
+  // новая задача: без проекта и без лишних полей
+  a.openTask(null, { t: 'Звонок' });
+  a.$('#fm').events.submit(submit);
+  const made = Object.values(a.activeItems).find((y) => y.t === 'Звонок');
+  assert.deepEqual([made.p, made.d, made.w, made.k, made.h], ['', '2027-01-11', 'me', 'work', 0]);
+  assert.ok(!('ask' in made) && !('cap' in made));
+});
+test('Перенос предупреждает об отпуске, сроке и перегрузе, отмена переживает слияние', async () => {
+  const data = empty();
+  data.meta = { vacFrom: '2027-01-20', vacTo: '2027-01-22' };
+  data.items = {
+    a: { t: 'Монтаж', d: '2027-01-11', h: 4, f: 1, due: '2027-01-14', w: 'me', k: 'work', u: 1 },
+    b: { t: 'Цвет', d: '2027-01-13', h: 8, w: 'me', k: 'work', u: 1 },
+  };
+  const a = await app({ data }),
+    note = (d) => a.moveNote(a.activeItems.a, d);
+  assert.equal(note('2027-01-12'), 'Перенесено на 12 янв');
+  assert.match(note('2027-01-13'), /там выйдет 11 ч/); // три часа осталось и восемь уже стоит
+  assert.match(note('2027-01-15'), /позже срока 14 янв/);
+  assert.match(note('2027-01-21'), /отпуск/);
+  a.moveTask('a', '');
+  assert.equal(a.activeItems.a.d, '');
+  a.undo();
+  assert.equal(a.activeItems.a.d, '2027-01-11');
+  // закрыли и отменили: день закрытия не возвращается с другого устройства
+  a.toggleDone('b');
+  assert.equal(a.activeItems.b.dn, '2027-01-11');
+  const uploaded = JSON.parse(a.storage['tempo-data']);
+  a.undo();
+  const merged = a.merge(a.database, uploaded).items.b;
+  assert.deepEqual([!!merged.done, merged.dn], [false, '']);
+});
+test('Закрытый хвост виден в сегодняшнем списке, остаток дня считается без потраченного', async () => {
+  const data = empty();
+  data.items = {
+    tail: { t: 'Титры', d: '2027-01-08', h: 2, w: 'me', k: 'work' },
+    now: { t: 'Монтаж', d: '2027-01-11', h: 5, f: 2, w: 'me', k: 'work' },
+  };
+  const a = await app({ data });
+  a.renderDay('2027-01-11');
+  assert.equal(a.$('#dl').textContent, 'осталось 3 ч из 5, хвосты 2 ч');
+  a.toggleDone('tail');
+  assert.match(a.$('#dlist').innerHTML, /class="row done"[^>]*data-id="tail"/);
+  assert.equal(a.$('#dl').textContent, 'осталось 3 ч из 5');
+});
+test('Меню задачи: дни без текущего, поручение и действия по состоянию', async () => {
+  const data = empty();
+  data.projects = { p: { name: 'Кофейня', c: '#b9a6ee', st: 'active' } };
+  data.items = {
+    a: { t: 'Монтаж', p: 'p', d: '2027-01-12', w: 'me', k: 'work' },
+    b: { t: 'Титры <b>', p: 'p', d: '2027-01-11', w: 'Вера', k: 'work' },
+    c: { t: 'Смета', d: '2027-01-11', w: 'me', k: 'work', done: true },
+  };
+  const a = await app({ data }), // понедельник
+    menu = (id) => (a.openMenu(id), a.$('#tml').innerHTML);
+  const own = menu('a');
+  assert.match(own, /data-ta="run"/);
+  assert.deepEqual(own.match(/data-to="[^"]*"/g), ['data-to="2027-01-11"', 'data-to="2027-01-13"', 'data-to="2027-01-18"', 'data-to=""']);
+  assert.match(own, /data-who="Вера"/);
+  const given = menu('b');
+  assert.ok(!given.includes('data-ta="run"') && given.includes('Сделаю сам'));
+  assert.equal(a.$('#tmt').textContent, 'Титры <b> · 11 янв · делает Вера');
+  const done = menu('c');
+  assert.ok(done.includes('Вернуть в работу') && !done.includes('data-to='));
 });

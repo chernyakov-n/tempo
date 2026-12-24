@@ -1,5 +1,5 @@
-import { views, today, parseDay, $, shortDate, iso, add } from '../core/common.js';
-import { activeItems, putItem, rebuild } from '../data/store.js';
+import { views, today, parseDay, $, iso, add } from '../core/common.js';
+import { activeItems, putItem, revertItem, rebuild } from '../data/store.js';
 import { head, renderCalendar } from './calendar.js';
 import { renderDay } from './day.js';
 import { dueDebtCount } from '../core/money.js';
@@ -8,6 +8,8 @@ import { renderMoney } from './money.js';
 import { track } from '../core/projects.js';
 import { agentEnabled } from '../assistant/groq.js';
 import { toast } from './dialogs.js';
+import { onSwipe } from './gestures.js';
+import { moveNote } from '../core/schedule.js';
 
 let pend = false;
 let view = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'day';
@@ -67,13 +69,26 @@ const updateTask = (id, nx, msg, prev) => {
       prev || tr
         ? () => {
             tr?.back();
-            if (prev) putItem(id, prev);
+            if (prev) revertItem(id, prev);
             rebuild();
             render();
           }
         : null,
     );
 };
+/* перенести на другой день; пустая дата убирает задачу из плана */
+function moveTask(id, d) {
+  const x = activeItems[id];
+  if (!x || (x.d || '') === d) return;
+  updateTask(id, { ...x, d }, moveNote(x, d), { ...x });
+}
+function showDay(d) {
+  if (view === 'day' && day === d) return;
+  day = d;
+  from = null;
+  if (view === 'day') render();
+  else go('day');
+}
 document.addEventListener('click', (e) => {
   const t = e.target;
   const v = t.closest('[data-v]');
@@ -134,18 +149,21 @@ window.addEventListener('popstate', () => {
     render();
   }
 });
-$('#dp').addEventListener('click', () => {
-  day = iso(add(parseDay(day), -1));
-  render();
-});
-$('#dn').addEventListener('click', () => {
-  day = iso(add(parseDay(day), 1));
-  render();
-});
+/* соседний день, неделя или месяц */
 const mv = (n) => {
-  anc = view === 'week' ? add(anc, 7 * n) : new Date(anc.getFullYear(), anc.getMonth() + n, 1);
+  if (view === 'day') day = iso(add(parseDay(day), n));
+  else anc = view === 'week' ? add(anc, 7 * n) : new Date(anc.getFullYear(), anc.getMonth() + n, 1);
   render();
 };
+$('#dp').addEventListener('click', () => mv(-1));
+$('#dn').addEventListener('click', () => mv(1));
+onSwipe(
+  () => (view === 'day' ? $('#v-day') : view === 'week' || view === 'month' ? $('#v-cal') : null),
+  (n) => {
+    mv(n);
+    scrollTo(0, 0);
+  },
+);
 $('#cp').addEventListener('click', () => mv(-1));
 $('#cn').addEventListener('click', () => mv(1));
 $('#ctd').addEventListener('click', () => {
@@ -171,14 +189,8 @@ document.addEventListener('drop', (e) => {
   const c = e.target.closest?.('[data-day]');
   if (!c) return;
   e.preventDefault();
-  const id = e.dataTransfer.getData('text/plain'),
-    x = activeItems[id],
-    d = c.dataset.day;
-  if (!x || x.d === d) {
-    render();
-    return;
-  }
-  updateTask(id, { ...x, d }, 'Перенесено на ' + shortDate(d), { ...x });
+  c.classList.remove('drop');
+  moveTask(e.dataTransfer.getData('text/plain'), c.dataset.day);
 });
 /* время идёт: обновляем остаток у текущего дела и линию на дорожке */
 setInterval(() => {
@@ -186,4 +198,4 @@ setInterval(() => {
     renderDay(day);
 }, 30000);
 
-export { render, day, updateTask, view, onViewChange };
+export { render, day, updateTask, moveTask, showDay, view, onViewChange };

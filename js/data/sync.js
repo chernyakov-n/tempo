@@ -90,7 +90,9 @@ async function sync(quiet) {
   } catch (e) {
     busy = false;
     syncUI(true);
-    toast('Не получилось: ' + e.message, null, 6000);
+    // без сети фоновая синхронизация молчит: на значке красная точка, попробуем ещё раз сами
+    if (!quiet || !e.offline) toast('Не получилось: ' + e.message, null, 6000);
+    if (dirty && e.offline) autoT = setTimeout(() => sync(true), 60000);
   }
 }
 window.addEventListener('online', () => {

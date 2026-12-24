@@ -1,6 +1,6 @@
 import { $, today, iso, add, parseDay, num } from '../core/common.js';
 import { activeItems, projectsById } from '../data/store.js';
-import { cap, load, mine, horizon, isVac } from '../core/schedule.js';
+import { cap, load, mine, todo, horizon, isVac } from '../core/schedule.js';
 import { setCommand } from '../ui/command.js';
 import { showPlan, plain } from './preview.js';
 import { parse } from './parse.js';
@@ -15,7 +15,6 @@ export function arrange(period = horizon()) {
     ([, x]) =>
       !x.done &&
       mine(x) &&
-      !x.ask &&
       !x.tm &&
       x.k !== 'send' &&
       projectsById[x.p]?.st !== 'lead' &&
@@ -25,15 +24,15 @@ export function arrange(period = horizon()) {
     ([, a], [, b]) =>
       (a.due || '9').localeCompare(b.due || '9') ||
       (a.d || '9').localeCompare(b.d || '9') ||
-      num(b.h) - num(a.h),
+      todo(b) - todo(a),
   );
   const acts = [];
   let missing = 0,
     stuck = 0;
   for (const [id, x] of options) {
     if (free.has(x.d) && free.get(x.d) >= 0) continue;
-    const h = num(x.h);
-    if (!(h > 0)) {
+    const h = todo(x);
+    if (!(num(x.h) > 0)) {
       missing++;
       continue;
     }
@@ -268,7 +267,7 @@ export function localPlan(text) {
   if (same && !acts.size) notes.push('Задача уже стоит на этот день.');
   if (acts.size) notes.unshift('Проверь изменения перед сохранением.');
   else if (!good.length)
-    notes.push('Пример: «Перенеси монтаж на пятницу, смету закрой, ушло 2 часа». Сложное — через «С ChatGPT».');
+    notes.push('Пример: «Перенеси монтаж на пятницу, смету закрой, ушло 2 часа».');
   return { acts: [...acts.values()], reply: notes.join(' ') };
 }
 export function localRun(text) {

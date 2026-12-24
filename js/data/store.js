@@ -1,8 +1,7 @@
-import { today, palette, vivid, num } from '../core/common.js';
+import { palette, vivid, num, iso } from '../core/common.js';
 import { stopTimer } from '../core/timer.js';
+import { who } from '../core/people.js';
 
-// Сохраняем старый отпуск до его окончания, если даты ещё не задавали вручную.
-const legacyBreak = today <= '2027-01-09' ? { vacFrom: '2026-12-25', vacTo: '2027-01-09' } : {};
 let projectsById = {},
   activeItems = {},
   debtsById = {},
@@ -51,7 +50,7 @@ function rebuild() {
   for (const [k, x] of Object.entries(database.projects || {})) if (!x.del) projectsById[k] = x;
   for (const [k, x] of Object.entries(database.items || {}))
     if (!x.del && (x.done || !closed(projectsById[x.p]))) activeItems[k] = x;
-  planMeta = { horizon: 7, vacFrom: '', vacTo: '', ...legacyBreak, ...database.meta };
+  planMeta = { horizon: 7, vacFrom: '', vacTo: '', ...database.meta };
 }
 let saved = () => {};
 function onPersist(fn) {
@@ -85,11 +84,22 @@ function putItem(id, data) {
   const was = database.items[id];
   // часы идущего дела поправили руками: дальше считаем от них
   if (x.run && was?.run === x.run && num(was.f) !== num(x.f)) x.run = Date.now();
-  // дело закрыли из любого места: отсчёт остановлен, время записано
-  if (x.done && x.run) x = stopTimer(x);
+  // дело закрыли или отдали: отсчёт остановлен, время записано
+  if (x.run && (x.done || who(x))) x = stopTimer(x);
+  // день, когда закрыли: по нему сделанное сегодня видно в сегодняшнем списке
+  if (x.done && !was?.done) x.dn ||= iso(new Date());
+  else if (!x.done && x.dn) x.dn = '';
   database.items[id] = x;
   activeItems[id] = x;
   persist(true);
+}
+/* вернуть задачу к прежнему виду. Поля, которых раньше не было, пишем пустыми: при слиянии
+   с другим устройством просто пропавшее поле вернулось бы обратно */
+function revertItem(id, before) {
+  const blank = {};
+  for (const [k, v] of Object.entries(activeItems[id] || {}))
+    if (!(k in before)) blank[k] = Array.isArray(v) ? [] : typeof v === 'boolean' ? false : '';
+  putItem(id, { ...blank, ...before });
 }
 function putProject(id, data) {
   const x = { ...data, u: Date.now() };
@@ -153,6 +163,7 @@ export {
   putProject,
   rebuild,
   putItem,
+  revertItem,
   newProject,
   nextOrder,
   deleteItem,

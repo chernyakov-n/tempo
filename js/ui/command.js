@@ -54,12 +54,15 @@ field.addEventListener('keydown', (e) => {
   box.requestSubmit();
 });
 window.addEventListener('resize', fit);
-/* строка команды стоит внизу экрана: когда открыта клавиатура, поднимаем её вместе с вкладками */
+/* строка команды стоит внизу экрана. Поднимаем её, только когда в ней открыта клавиатура: оттяжка страницы
+   пальцем тоже меняет visualViewport, и раньше из-за этого панель уезжала вверх вместе с вкладками */
 const screen = window.visualViewport,
-  lift = () =>
-    document.documentElement.style.setProperty(
-      '--kb',
-      Math.max(0, Math.round(innerHeight - screen.height - screen.offsetTop)) + 'px',
-    );
+  lift = () => {
+    const hidden = innerHeight - screen.height - Math.max(0, screen.offsetTop),
+      open = document.activeElement === field && hidden > 100;
+    document.documentElement.style.setProperty('--kb', (open ? Math.round(hidden) : 0) + 'px');
+  };
 screen?.addEventListener('resize', lift);
 screen?.addEventListener('scroll', lift);
+field.addEventListener('focus', () => screen && lift());
+field.addEventListener('blur', () => screen && lift());

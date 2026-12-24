@@ -28,6 +28,7 @@ import {
 } from '../core/common.js';
 import { planMeta, activeItems, projectsById } from '../data/store.js';
 
+import { who } from '../core/people.js';
 import { label, byProject } from './cards.js';
 
 function head() {
@@ -59,14 +60,16 @@ function head() {
   $('#ldt').textContent = `${hr(need)} ч на тебе · обычный темп ${hr(cn)} ч · с переработкой ${hr(cm)} ч`;
   bar($('#meter'), need, { n: cn, m: cm });
 }
+/* перетаскивание только мышью: на телефоне зажатие открывает меню задачи */
+const drag = matchMedia('(pointer: fine)').matches ? ' draggable="true"' : '';
 function chip(id, x, m) {
   if (x.k === 'shoot')
-    return `<button class="ch sh" data-id="${esc(id)}" data-ed draggable="true">Съёмка: ${esc(x.t)}</button>`;
+    return `<button class="ch sh" data-id="${esc(id)}" data-ed${drag}>Съёмка: ${esc(x.t)}${who(x) ? ' · ' + esc(who(x)) : ''}</button>`;
   const inner =
     m === 'w'
-      ? `<span>${esc(x.t)}${x.w === 'roma' ? ' · Рома' : ''}${x.s?.length ? ' · ' + x.s.filter((z) => z.done).length + '/' + x.s.length : ''}</span><small>${x.h ? esc(hr(num(x.h))) + ' ч' : ''}</small>`
+      ? `<span>${esc(x.t)}${who(x) ? ' · ' + esc(who(x)) : ''}${x.s?.length ? ' · ' + x.s.filter((z) => z.done).length + '/' + x.s.length : ''}</span><small>${x.h ? esc(hr(num(x.h))) + ' ч' : ''}</small>`
       : esc(x.t);
-  return `<button class="ch${x.done ? ' dn' : ''}" style="--c:${esc(col(x.p))}" data-id="${esc(id)}" data-ed draggable="true" title="${esc([projectsById[x.p]?.name, x.t].filter(Boolean).join(' · '))}">${inner}</button>`;
+  return `<button class="ch${x.done ? ' dn' : ''}" style="--c:${esc(col(x.p))}" data-id="${esc(id)}" data-ed${drag} title="${esc([projectsById[x.p]?.name, x.t].filter(Boolean).join(' · '))}">${inner}</button>`;
 }
 function cell(d, m, inM = true) {
   const dt = parseDay(d),

@@ -61,8 +61,9 @@ function groupCard({ key, name, entries, totals }, expanded) {
       </span>
       <span class="debt-totals">${amounts}</span>
     </summary>
+    <div class="debt-in">${entries.map(([id, debt]) => debtCard(id, debt)).join('')}
     ${entries.length > 1 ? `<button class="btn pay-action" data-pay-group="${esc(key)}" data-dir="${entries[0][1].dir}">${entries[0][1].dir === 'in' ? 'Получил' : 'Отдал'} одной суммой</button>` : ''}
-    ${entries.map(([id, debt]) => debtCard(id, debt)).join('')}
+    </div>
   </details>`;
 }
 function renderMoney() {

@@ -16,6 +16,7 @@ import {
 } from '../core/projects.js';
 import { render } from '../ui/navigation.js';
 import { openTask } from './tasks.js';
+import { onHold } from '../ui/gestures.js';
 
 let currentProject = null;
 onClose(() => (currentProject = null));
@@ -152,56 +153,8 @@ $('#pml').addEventListener('click', (e) => {
 $('#pmv').addEventListener('click', (e) => {
   if (e.target === $('#pmv')) close();
 });
-/* долгое нажатие на карточку; следующий за ним «клик» от пальца гасим */
-{
-  let t,
-    x0,
-    y0,
-    eat = 0;
-  const box = $('#v-projects'),
-    stop = () => clearTimeout(t);
-  box.addEventListener('pointerdown', (e) => {
-    const c = e.target.closest('[data-pid]');
-    stop();
-    if (!c || e.button) return;
-    x0 = e.clientX;
-    y0 = e.clientY;
-    t = setTimeout(() => {
-      eat = Date.now();
-      openMenu(c.dataset.pid);
-    }, 450);
-  });
-  box.addEventListener('pointermove', (e) => {
-    if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop();
-  });
-  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) box.addEventListener(n, stop);
-  document.addEventListener(
-    'pointerup',
-    () => {
-      if (eat) eat = Date.now();
-    },
-    true,
-  );
-  document.addEventListener(
-    'click',
-    (e) => {
-      if (eat && Date.now() - eat < 350) {
-        e.stopPropagation();
-        e.preventDefault();
-      }
-      eat = 0;
-    },
-    true,
-  );
-  box.addEventListener('contextmenu', (e) => {
-    const c = e.target.closest('[data-pid]');
-    if (!c) return;
-    e.preventDefault();
-    stop();
-    if (!$('#pmv').classList.contains('on')) openMenu(c.dataset.pid);
-  });
-  box.addEventListener('click', (e) => {
-    const m = e.target.closest('[data-pm]');
-    if (m) openMenu(m.dataset.pm);
-  });
-}
+onHold('[data-pid]', (el) => openMenu(el.dataset.pid));
+$('#v-projects').addEventListener('click', (e) => {
+  const m = e.target.closest('[data-pm]');
+  if (m) openMenu(m.dataset.pm);
+});
