@@ -68,4 +68,4 @@ const bar = (el, l, c) => {
   el.querySelector('b').style.left = (c.n / m) * 100 + '%';
 };
 
-export { col, isVac, hasBreak, horizonEnd, load, cap, away, weekend, mine, life, shooting, todo, moveNote, horizon, bar, of, lc };
+export { WORK_TO, col, isVac, hasBreak, horizonEnd, load, cap, away, weekend, mine, life, shooting, todo, moveNote, horizon, bar, of, lc };

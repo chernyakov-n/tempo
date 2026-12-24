@@ -1,61 +1,90 @@
-import { $, today, iso, add, parseDay, num } from '../core/common.js';
+import { $, today, iso, add, parseDay, num, hr } from '../core/common.js';
 import { activeItems, projectsById } from '../data/store.js';
-import { cap, load, mine, todo, horizon, isVac } from '../core/schedule.js';
+import { cap, load, mine, todo, horizon, isVac, weekend, WORK_TO } from '../core/schedule.js';
+import { dueOf } from '../core/kinds.js';
 import { setCommand } from '../ui/command.js';
 import { showPlan, plain } from './preview.js';
 import { parse } from './parse.js';
 
 const change = (id, p) => ({ op: 'update', id, p, sa: [], sd: [], on: true });
 
-// Предлагаем только переносы. До подтверждения все расчёты остаются здесь.
+/* что можно двигать: своё, не начатое сейчас. Встречи назначены с людьми, съёмки и личное в mine() не входят */
+const movable = (x) => !x.done && !x.run && mine(x) && x.k !== 'meet' && projectsById[x.p]?.st !== 'lead';
+/* сколько часов сегодняшней нормы уже не успеть: рабочий день идёт к концу */
+const gone = () => {
+  const now = new Date();
+  return Math.max(0, cap(today).n - Math.max(0, WORK_TO - now.getHours() - now.getMinutes() / 60));
+};
+
+/* «Навести порядок»: хвосты, задачи без дня и лишнее из перегруженных дней — на свободные будни до срока.
+   Предлагаем только переносы, до подтверждения все расчёты остаются здесь */
 export function arrange(period = horizon()) {
   const days = Array.from({ length: period }, (_, i) => iso(add(parseDay(today), i)));
   const free = new Map(days.map((d) => [d, cap(d).n - load(d)]));
-  const options = Object.entries(activeItems).filter(
-    ([, x]) =>
-      !x.done &&
-      mine(x) &&
-      !x.tm &&
-      x.k !== 'send' &&
-      x.k !== 'meet' &&
-      projectsById[x.p]?.st !== 'lead' &&
-      (!x.d || x.d < today || free.get(x.d) < 0),
-  );
-  options.sort(
+  const full = new Set(days.filter((d) => free.get(d) < 0));
+  const mineOpen = Object.entries(activeItems).filter(([, x]) => movable(x)),
+    urgent = (x) => dueOf(x) || '9';
+  // из перегруженного дня уходит то, что ждёт дольше всего, пока день не войдёт в норму
+  const pool = mineOpen.filter(([, x]) => !x.d || x.d < today);
+  for (const d of full) {
+    const extra = mineOpen
+      .filter(([, x]) => x.d === d && todo(x) > 0)
+      .sort(([, a], [, b]) => urgent(b).localeCompare(urgent(a)) || todo(a) - todo(b));
+    for (const row of extra) {
+      if (free.get(d) >= 0) break;
+      free.set(d, free.get(d) + todo(row[1]));
+      pool.push(row);
+    }
+  }
+  pool.sort(
     ([, a], [, b]) =>
-      (a.due || '9').localeCompare(b.due || '9') ||
-      (a.d || '9').localeCompare(b.d || '9') ||
-      todo(b) - todo(a),
+      urgent(a).localeCompare(urgent(b)) || (a.d || '9').localeCompare(b.d || '9') || todo(b) - todo(a),
   );
-  const acts = [];
-  let missing = 0,
-    stuck = 0;
-  for (const [id, x] of options) {
-    if (free.has(x.d) && free.get(x.d) >= 0) continue;
-    const h = todo(x);
+  const acts = [],
+    stuck = [];
+  let missing = 0;
+  for (const [id, x] of pool) {
+    const h = todo(x),
+      home = free.has(x.d),
+      due = dueOf(x);
     if (!(num(x.h) > 0)) {
       missing++;
       continue;
     }
-    const day = days.find(
-      (d) =>
-        free.get(d) >= h && (!x.due || d <= x.due) && !isVac(d) && ![0, 6].includes(parseDay(d).getDay()),
-    );
-    if (!day) {
-      stuck++;
+    if (home && free.get(x.d) >= h) {
+      free.set(x.d, free.get(x.d) - h); // день уже разгрузили другими задачами, эта остаётся
       continue;
     }
-    if (free.has(x.d)) free.set(x.d, free.get(x.d) + h);
+    const day = days.find(
+      (d) =>
+        !full.has(d) &&
+        free.get(d) - (d === today ? gone() : 0) >= h &&
+        (!due || due < today || d <= due) && // срок уже прошёл — чем раньше, тем лучше
+        !isVac(d) &&
+        !weekend(d),
+    );
+    if (!day) {
+      stuck.push([x, h]);
+      if (home) free.set(x.d, free.get(x.d) - h);
+      continue;
+    }
     free.set(day, free.get(day) - h);
-    acts.push(change(id, { d: day }));
+    const p = { d: day };
+    if (x.tm) p.tm = ''; // прежнее время к новому дню не относится
+    if (home && due && !x.due) p.due = due; // у прежней «Сдачи» сроком был её день
+    acts.push(change(id, p));
   }
   const lines = [
-    acts.length
-      ? 'Проверь переносы на ближайшие ' + period + ' дней.'
-      : 'Подходящих переносов на ближайшие ' + period + ' дней нет.',
+    (acts.length ? 'Проверь переносы' : 'Подходящих переносов нет') + ' на ближайшие ' + period + ' дней.',
   ];
+  if (acts.some((a) => 'tm' in a.p)) lines.push('Прежнее время начала сбросится.');
   if (missing) lines.push('Без оценки в часах — ' + missing + '.');
-  if (stuck) lines.push('Не помещаются в свободные часы до срока — ' + stuck + '.');
+  if (stuck.length) {
+    const names = stuck.slice(0, 4).map(([x]) => [projectsById[x.p]?.name, x.t].filter(Boolean).join(': '));
+    lines.push(
+      `Не нашлось места до срока — ${stuck.length}, это ${hr(stuck.reduce((s, [, h]) => s + h, 0))} ч: ${names.join('; ')}${stuck.length > 4 ? ` и ещё ${stuck.length - 4}` : ''}.`,
+    );
+  }
   const overloaded = days.filter((d) => free.get(d) < 0).length;
   if (overloaded) lines.push('Дней с перегрузкой остаётся — ' + overloaded + '.');
   return { acts, reply: lines.join(' ') };

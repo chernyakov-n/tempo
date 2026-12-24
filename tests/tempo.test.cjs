@@ -496,7 +496,7 @@ test('Распределение учитывает сроки и часы, пр
   const data = empty();
   data.meta = { vacFrom: '2027-01-12', vacTo: '2027-01-12' };
   data.items = {
-    fixed: { t: 'Встреча', tm: '10:00', d: '2027-01-11', h: 6 },
+    fixed: { t: 'Встреча', k: 'meet', tm: '10:00', d: '2027-01-11', h: 7 },
     shoot: { t: 'Съёмка', k: 'shoot', d: '2027-01-13' },
     delegated: { t: 'Макет', w: 'roma', h: 1 },
     expired: { t: 'Поздно', due: '2027-01-12', h: 1 },
@@ -517,6 +517,54 @@ test('Распределение учитывает сроки и часы, пр
   assert.equal(a.state.activeItems.urgent.d, '2027-01-14');
   a.undo();
   assert.equal(a.state.activeItems.urgent.d, '2027-01-08');
+});
+test('Навести порядок: хвосты и перегруженные дни переносятся вместе с задачами, у которых стоит время', async () => {
+  const run = async (items, meta = {}, tick) => {
+    const data = empty();
+    data.meta = meta;
+    data.projects = { p: { name: 'Кофейня', st: 'active' } };
+    data.items = items;
+    const a = await app({ data, tick }),
+      plan = a.arrange();
+    return [Object.fromEntries(Array.from(plan.acts, (x) => [x.id, { ...x.p }])), plan.reply, a, plan];
+  };
+  // хвост со временем и с прошедшим сроком едет на ближайший свободный день, время сбрасывается
+  const [tails, note, a, plan] = await run({
+    old: { t: 'Титры', p: 'p', k: 'send', d: '2027-01-08', tm: '13:00', h: 3 },
+    late: { t: 'Цвет', due: '2027-01-08', d: '2027-01-07', h: 4 },
+    call: { t: 'Созвон', k: 'meet', d: '2027-01-08', h: 1 },
+    now: { t: 'Идёт сейчас', d: '2027-01-08', h: 1, run: 1 },
+  });
+  assert.deepEqual(tails, { late: { d: '2027-01-11' }, old: { d: '2027-01-12', tm: '' } });
+  assert.match(note, /время начала сбросится/);
+  a.showPlan('Навести порядок', plan);
+  a.applyPlan();
+  assert.deepEqual([a.activeItems.old.d, a.activeItems.old.tm], ['2027-01-12', '']);
+  a.undo();
+  assert.deepEqual([a.activeItems.old.d, a.activeItems.old.tm], ['2027-01-08', '13:00']);
+  // из перегруженного дня уходит то, что ждёт дольше; срочное и встреча остаются
+  const [full] = await run({
+    due: { t: 'Сдать сегодня', d: '2027-01-11', due: '2027-01-11', tm: '10:00', h: 4 },
+    meet: { t: 'Встреча', k: 'meet', d: '2027-01-11', tm: '15:00', h: 1 },
+    far: { t: 'Подождёт', d: '2027-01-11', tm: '16:00', h: 3 },
+  });
+  assert.deepEqual(full, { far: { d: '2027-01-12', tm: '' } });
+  // при равных сроках уходит задача короче. У прежней «Сдачи» срок — её день: он сохраняется, позже него нельзя
+  const [send] = await run({
+    a: { t: 'Ролик', k: 'send', d: '2027-01-13', h: 4 },
+    b: { t: 'Титры', d: '2027-01-13', due: '2027-01-13', h: 5 },
+  });
+  assert.deepEqual(send, { a: { d: '2027-01-11', due: '2027-01-13' } });
+  // места нет: задачи остаются в своих днях и названы в ответе
+  const [none, why] = await run(
+    { a: { t: 'Монтаж', p: 'p', d: '2027-01-11', h: 9 }, b: { t: 'Титры', p: 'p', d: '2027-01-08', h: 2.5 } },
+    { vacFrom: '2027-01-12', vacTo: '2027-01-20' },
+  );
+  assert.deepEqual(none, {});
+  assert.match(why, /Подходящих переносов нет.*Не нашлось места до срока — 2, это 11,5 ч: .*Кофейня: Монтаж.*Дней с перегрузкой остаётся — 1/);
+  // вечером на сегодня уже ничего не ставим
+  const [evening] = await run({ a: { t: 'Титры', d: '2027-01-08', h: 3 } }, {}, { ms: 5 * 36e5 });
+  assert.deepEqual(evening, { a: { d: '2027-01-12' } });
 });
 test('Памятка для разработки печатается без личных данных', () => {
   const output = require('node:child_process').execFileSync(
