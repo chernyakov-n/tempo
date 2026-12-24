@@ -3,7 +3,7 @@ import { projectsById, activeItems, planMeta } from '../data/store.js';
 import { mini, miniByProject, details } from './cards.js';
 import { who } from '../core/people.js';
 import { left, days } from '../core/projects.js';
-import { col, hasBreak, horizonEnd } from '../core/schedule.js';
+import { col, hasBreak, horizonEnd, life } from '../core/schedule.js';
 
 function renderProjects() {
   const grp = { active: 'В работе', done: 'Ждут оплаты', lead: 'Будущие' };
@@ -49,12 +49,14 @@ function renderProjects() {
     $(sel).innerHTML = `<h3>${title}</h3>` + miniByProject(list);
   };
   const open = Object.entries(activeItems).filter(([, x]) => !x.done);
-  box('#nodate', 'Без дня', open.filter(([, x]) => !x.d));
+  box('#nodate', 'Без дня', open.filter(([, x]) => !x.d && !life(x)));
+  const byDay = (a, b) => (a[1].d || '9').localeCompare(b[1].d || '9');
   box(
     '#given',
     'Делегировано',
-    open.filter(([, x]) => who(x)).sort((a, b) => (a[1].d || '').localeCompare(b[1].d || '')),
+    open.filter(([, x]) => who(x)).sort(byDay),
   );
+  box('#personal', 'Личное', open.filter(([, x]) => life(x)).sort(byDay));
   const later = hasBreak() ? planMeta.vacTo : horizonEnd();
   $('#later').innerHTML =
     '<h3>' +
@@ -62,8 +64,8 @@ function renderProjects() {
     '</h3>' +
     miniByProject(
       Object.entries(activeItems)
-        .filter(([, x]) => x.d > later && !x.done)
-        .sort((a, b) => a[1].d.localeCompare(b[1].d)),
+        .filter(([, x]) => x.d > later && !x.done && !life(x))
+        .sort(byDay),
     );
 }
 

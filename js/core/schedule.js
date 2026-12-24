@@ -10,17 +10,34 @@ const of = (d) =>
   Object.entries(activeItems)
     .filter(([, x]) => x.d === d)
     .sort((a, b) => (a[1].o || 0) - (b[1].o || 0));
+const weekend = (d) => [0, 6].includes(parseDay(d).getDay());
+/* личное посреди рабочего дня забирает эти часы у работы; вечер и выходные не трогаем */
+const WORK_FROM = 10,
+  WORK_TO = 19;
+const away = (d) =>
+  weekend(d) || isVac(d)
+    ? 0
+    : of(d)
+        .filter(([, x]) => life(x) && x.tm)
+        .reduce((s, [, x]) => {
+          const [h, m] = x.tm.split(':').map(Number),
+            from = h + m / 60;
+          return s + Math.max(0, Math.min(from + num(x.h), WORK_TO) - Math.max(from, WORK_FROM));
+        }, 0);
 const cap = (d) => {
   const s = of(d).filter(([, x]) => shooting(x));
-  const we = [0, 6].includes(parseDay(d).getDay());
   if (isVac(d)) return { n: 0, m: 0 };
   if (s.length) {
     const c = Math.min(...s.map(([, x]) => num(x.cap)));
     return { n: c, m: c + 3 };
   }
-  return we ? { n: 0, m: 8 } : { n: 6, m: 10 };
+  if (weekend(d)) return { n: 0, m: 8 };
+  const a = away(d);
+  return { n: Math.max(0, 6 - a), m: Math.max(0, 10 - a) };
 };
-const mine = (x) => !who(x) && x.k !== 'shoot';
+/* моя работа в часах: съёмка занимает день иначе, личное в загрузку не идёт */
+const mine = (x) => !who(x) && x.k !== 'shoot' && x.k !== 'life';
+const life = (x) => !who(x) && x.k === 'life';
 /* моя съёмка занимает день; порученная другому — нет */
 const shooting = (x) => x.k === 'shoot' && !who(x);
 /* сколько ещё работать: оценка без уже потраченного времени */
@@ -51,4 +68,4 @@ const bar = (el, l, c) => {
   el.querySelector('b').style.left = (c.n / m) * 100 + '%';
 };
 
-export { col, isVac, hasBreak, horizonEnd, load, cap, mine, shooting, todo, moveNote, horizon, bar, of, lc };
+export { col, isVac, hasBreak, horizonEnd, load, cap, away, weekend, mine, life, shooting, todo, moveNote, horizon, bar, of, lc };

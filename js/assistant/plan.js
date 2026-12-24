@@ -14,8 +14,8 @@ import { projectsById, activeItems } from '../data/store.js';
 import { cap, isVac, load } from '../core/schedule.js';
 import { view, day } from '../ui/navigation.js';
 import { who, cleanName } from '../core/people.js';
+import { KINDS, kindOf, dueOf } from '../core/kinds.js';
 
-const AGK = { work: 'Работа', send: 'Сдача', ops: 'Операционка', shoot: 'Съёмка' };
 /* что видит модель: названия задач и проектов, даты, часы. Заметки и деньги не отправляются */
 function agentContext(includeClients = true) {
   const pr = {},
@@ -45,10 +45,10 @@ function agentContext(includeClients = true) {
         project: pi[x.p] || projectsById[x.p]?.name,
         day: x.d,
         time: x.tm,
-        due: x.due,
+        due: dueOf(x),
         hours: num(x.h),
         fact: x.f,
-        kind: x.k === 'work' ? '' : x.k,
+        kind: kindOf(x) === 'work' ? '' : x.k,
         who: who(x),
         done: x.done,
         subs: (x.s || []).map((z, i) => i + 1 + '. ' + z.t + (z.done ? ' (готово)' : '')),
@@ -82,9 +82,15 @@ const agArr = (v) => (Array.isArray(v) ? v : []);
    Сброс к такому значению принимаем, только если он слышен в самой фразе */
 const SAID = {
   me: /(^|[^а-яё])(я|сам|сама|себе|мне|мной|меня|забер|забир|верн)/i,
-  work: /съ[её]мк|сдач|операцион|работ|обычн|тип/i,
   no: /верн|откро|переоткр|снова|заново|обратно|не\s+(готов|сдела|сдан|сдал|закры|законч|доделал)|передел|недодел/i,
 };
+/* слово о типе, которое не просто часть названия: «монтаж перенеси» тип не меняет */
+const KIND_WORD = /^(съ[её]мк|монтаж|операцион|встреч|созвон|личн|работ|обычн|тип)/;
+const saidKind = (text, title) =>
+  text === undefined ||
+  (text.toLowerCase().match(/[а-яё]+/g) || []).some(
+    (w) => KIND_WORD.test(w) && !(title || '').toLowerCase().includes(w.slice(0, 5)),
+  );
 function validatePlan(o, c, text) {
   const heard = (k) => text === undefined || SAID[k].test(text);
   const acts = [];
@@ -132,8 +138,10 @@ function validatePlan(o, c, text) {
     const said = agStr(r.who),
       person = cleanName(who({ w: said }));
     if (said && said !== 'keep' && person !== who(x) && (person || heard('me'))) p.w = person || 'me';
-    if (typeof r.kind === 'string' && Object.hasOwn(AGK, r.kind) && (!id || r.kind !== 'work' || heard('work')))
-      set('k', r.kind);
+    // «send» присылает прежняя версия программы: теперь это монтаж со сроком сдачи
+    if (r.kind === 'send' && !id && !p.due && p.d) p.due = p.d;
+    if (typeof r.kind === 'string' && Object.hasOwn(KINDS, r.kind) && r.kind !== kindOf(x) && (!id || saidKind(text, x.t)))
+      p.k = r.kind;
     if (r.done === 'yes') set('done', true);
     if (r.done === 'no' && heard('no')) set('done', false);
     let np = agStr(r.new_project);
@@ -165,4 +173,4 @@ function validatePlan(o, c, text) {
   return { reply: agStr(o.reply) || '', acts, lost };
 }
 
-export { AGK, agentContext, validatePlan };
+export { agentContext, validatePlan };

@@ -17,6 +17,7 @@ export function arrange(period = horizon()) {
       mine(x) &&
       !x.tm &&
       x.k !== 'send' &&
+      x.k !== 'meet' &&
       projectsById[x.p]?.st !== 'lead' &&
       (!x.d || x.d < today || free.get(x.d) < 0),
   );

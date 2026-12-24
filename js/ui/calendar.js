@@ -67,7 +67,7 @@ function chip(id, x, m) {
     return `<button class="ch sh" data-id="${esc(id)}" data-ed${drag}>Съёмка: ${esc(x.t)}${who(x) ? ' · ' + esc(who(x)) : ''}</button>`;
   const inner =
     m === 'w'
-      ? `<span>${esc(x.t)}${who(x) ? ' · ' + esc(who(x)) : ''}${x.s?.length ? ' · ' + x.s.filter((z) => z.done).length + '/' + x.s.length : ''}</span><small>${x.h ? esc(hr(num(x.h))) + ' ч' : ''}</small>`
+      ? `<span>${x.tm && (x.k === 'meet' || x.k === 'life') ? `<b>${esc(x.tm)}</b> ` : ''}${esc(x.t)}${who(x) ? ' · ' + esc(who(x)) : ''}${x.s?.length ? ' · ' + x.s.filter((z) => z.done).length + '/' + x.s.length : ''}</span><small>${x.h ? esc(hr(num(x.h))) + ' ч' : ''}</small>`
       : esc(x.t);
   return `<button class="ch${x.done ? ' dn' : ''}" style="--c:${esc(col(x.p))}" data-id="${esc(id)}" data-ed${drag} title="${esc([projectsById[x.p]?.name, x.t].filter(Boolean).join(' · '))}">${inner}</button>`;
 }

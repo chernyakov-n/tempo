@@ -12,7 +12,8 @@ import {
   config,
   rebuild,
 } from '../data/store.js';
-import { AGK, agentContext, validatePlan } from './plan.js';
+import { agentContext, validatePlan } from './plan.js';
+import { kindName } from '../core/kinds.js';
 import { isVac, mine, todo, cap } from '../core/schedule.js';
 import { show, close, toast, onClose } from '../ui/dialogs.js';
 import { setCommand } from '../ui/command.js';
@@ -56,7 +57,7 @@ function taskView(a) {
   f('h', 'Оценка', ch);
   f('f', 'Ушло', ch);
   f('w', 'Кто делает', (v) => who({ w: v }) || 'я');
-  f('k', 'Тип', (v) => AGK[v || 'work']);
+  f('k', 'Тип', kindName);
   if (!nw || p.done) f('done', 'Статус', (v) => (v ? 'сделано' : 'в работе'));
   if (a.note) L.push(`<span>В заметку: <b>${esc(a.note)}</b></span>`);
   if (a.sa?.length) L.push(`<span>Подпункты: <b>${esc(a.sa.join(', '))}</b></span>`);

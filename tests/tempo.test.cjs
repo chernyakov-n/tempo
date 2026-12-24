@@ -1244,7 +1244,7 @@ test('Поручить словами: агентом, строкой коман
 test('Значения по умолчанию от агента не забирают порученное, не меняют тип и не открывают закрытое', async () => {
   const data = empty();
   data.items = {
-    a: { t: 'Монтаж', w: 'Петя', k: 'send', d: '2027-01-11' },
+    a: { t: 'Монтаж', w: 'Петя', k: 'ops', d: '2027-01-11' },
     b: { t: 'Смета', w: 'me', k: 'work', d: '2027-01-11', done: true },
   };
   const a = await app({ data }),
@@ -1259,6 +1259,95 @@ test('Значения по умолчанию от агента не забир
   assert.equal(p('a', 'забери монтаж у Пети').w, 'me');
   assert.equal(p('b', 'верни смету в работу').done, false);
   assert.equal(p('a', 'монтаж это обычная работа').k, 'work');
+});
+test('Тип задачи угадывается по словам, прежняя «Сдача» читается как монтаж со сроком', async () => {
+  const data = empty();
+  data.projects = { p: { name: 'Кофейня', st: 'active' } };
+  data.items = {
+    old: { t: 'Ролик', p: 'p', d: '2027-01-13', w: 'me', k: 'send', h: 2 },
+    call: { t: 'Созвон с кофейней', p: 'p', d: '2027-01-11', w: 'me', k: 'ops', h: 1 },
+  };
+  const a = await app({ data });
+  for (const [text, kind, project] of [
+    ['Монтаж ролика', 'work'], ['Запустить генерации', 'work'], ['', 'work'],
+    ['Съёмка меню', 'shoot'], ['Материал съёмки → на диск', 'ops'], ['Монтаж съёмки', 'work'],
+    ['Съёмка встречи выпускников', 'shoot'], ['Созвон по съёмке', 'meet'], ['Встреча с Петей', 'meet'],
+    ['Смета и договор', 'ops'], ['Позвонить в прокат', 'ops'], ['Записаться к стоматологу', 'life'],
+    ['Забрать сына из садика', 'life'], ['Папка с исходниками', 'work'], ['Семь кадров', 'work'],
+    ['Детская линейка: обложка', 'work', true], ['Детская линейка', 'life'],
+  ])
+    assert.equal(a.guessKind(text, project), kind, text);
+  assert.deepEqual([a.kindOf({ k: 'send' }), a.kindOf({}), a.kindOf({ k: 'meet' })], ['work', 'work', 'meet']);
+  assert.equal(a.parse('Стоматолог завтра в 14:00').k, 'life');
+  assert.deepEqual([a.parse('Сдать ролик 15 января').k, a.parse('Сдать ролик 15 января').due], ['work', '2027-01-15']);
+  // форма: срок прежней «Сдачи» — её день; не трогали поля — запись не меняется
+  const submit = { preventDefault() {} };
+  a.openTask('old');
+  assert.deepEqual([a.$('#fk').value, a.$('#fdue').value], ['work', '2027-01-13']);
+  a.$('#fm').events.submit(submit);
+  assert.deepEqual([a.activeItems.old.k, a.activeItems.old.due || ''], ['send', '']);
+  // перенесли день — срок едет следом, стёрли срок — это обычный монтаж
+  a.openTask('old');
+  a.$('#fd').value = '2027-01-14';
+  a.$('#fd').events.change();
+  a.$('#fm').events.submit(submit);
+  assert.deepEqual([a.activeItems.old.k, a.activeItems.old.due], ['work', '2027-01-14']);
+  a.openTask('old');
+  a.$('#fdue').value = '';
+  a.$('#fm').events.submit(submit);
+  assert.equal(a.activeItems.old.due, '');
+  // новая задача: тип меняется вместе со словами, пока его не выбрали руками
+  a.openTask(null);
+  a.$('#ft').value = 'Созвон';
+  a.$('#ft').events.input();
+  assert.equal(a.$('#fk').value, 'meet');
+  a.$('#fk').value = 'ops';
+  a.$('#fk').events.change();
+  a.$('#ft').value = 'Созвон с врачом';
+  a.$('#ft').events.input();
+  assert.equal(a.$('#fk').value, 'ops');
+  a.close();
+  // агент: тип меняется, только если о нём сказали; ответ прежней программы понятен
+  const ctx = a.agentContext(),
+    ref = Object.entries(ctx.tr).find(([, id]) => id === 'call')[0],
+    kind = (text, k) => a.validatePlan({ ops: [{ op: 'update', ref, kind: k, day: '2027-01-12' }] }, ctx, text).acts[0].p.k;
+  assert.equal(kind('созвон перенеси на вторник', 'meet'), undefined);
+  assert.equal(kind('созвон на вторник, это встреча', 'meet'), 'meet');
+  const made = (k) => a.validatePlan({ ops: [{ op: 'create', title: 'Ролик', kind: k, day: '2027-01-12' }] }, ctx).acts[0].p;
+  assert.deepEqual([made('send').k, made('send').due, made('life').k, made('work').k], [undefined, '2027-01-12', 'life', undefined]);
+});
+test('Личное не входит в загрузку, но забирает рабочее время, встречи не переносятся сами', async () => {
+  const data = empty();
+  data.items = {
+    job: { t: 'Монтаж', d: '2027-01-11', h: 5, w: 'me', k: 'work' },
+    doc: { t: 'Стоматолог', d: '2027-01-11', tm: '14:00', h: 2, w: 'me', k: 'life' },
+    gym: { t: 'Тренировка', d: '2027-01-11', tm: '18:30', h: 1.5, w: 'me', k: 'life' },
+    old: { t: 'Подарок сыну', d: '2027-01-08', w: 'me', k: 'life' },
+    some: { t: 'Прогулка', d: '', w: 'me', k: 'life' },
+    trip: { t: 'Поездка', d: '2027-01-16', tm: '12:00', h: 5, w: 'me', k: 'life' },
+    talk: { t: 'Встреча', d: '2027-01-08', h: 1, w: 'me', k: 'meet' },
+    tail: { t: 'Титры', d: '2027-01-08', h: 1, w: 'me', k: 'work' },
+    sent: { t: 'Подарок', d: '2027-01-11', w: 'Вера', k: 'life' },
+  };
+  const a = await app({ data });
+  assert.equal(a.load('2027-01-11'), 5);
+  // два часа у врача и полчаса тренировки до 19:00
+  assert.deepEqual([a.cap('2027-01-11').n, a.cap('2027-01-11').m], [3.5, 7.5]);
+  assert.deepEqual([a.cap('2027-01-16').n, a.cap('2027-01-16').m], [0, 8]);
+  a.renderDay('2027-01-11');
+  assert.match(a.$('#dl').textContent, /5 ч из 3,5, перебор 1,5 ч, хвосты 2 ч, личное 2,5 ч/);
+  const html = a.$('#dlist').innerHTML,
+    life = html.slice(html.indexOf('Личное</p>'), html.indexOf('Делегировано</p>'));
+  assert.deepEqual(life.match(/data-id="\w+"/g), ['data-id="doc"', 'data-id="gym"', 'data-id="old"']);
+  assert.match(life, /14:00 · 2 ч/);
+  assert.ok(!html.slice(0, html.indexOf('Личное</p>')).includes('data-id="doc"'));
+  assert.match(a.$('#track').innerHTML, /data-id="doc"/);
+  a.renderProjects();
+  assert.match(a.$('#personal').innerHTML, /Личное.*Подарок сыну.*Стоматолог.*Прогулка/);
+  assert.ok(!a.$('#nodate').innerHTML.includes('Прогулка') && !a.$('#given').innerHTML.includes('Стоматолог'));
+  assert.deepEqual(Array.from(a.arrange().acts, (x) => x.id).filter((id) => id !== 'tail' && id !== 'job'), []);
+  a.openMenu('doc');
+  assert.ok(!a.$('#tml').innerHTML.includes('data-ta="run"'));
 });
 test('Форма меняет только то, что поправили: правки с другого устройства и отсчёт сохраняются', async () => {
   const data = empty();

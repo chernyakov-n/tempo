@@ -3,6 +3,9 @@ import { parseDay, num, hr } from '../core/common.js';
 import { formatAmount, rest } from '../core/money.js';
 import { who } from '../core/people.js';
 
+/* к встрече и личному делу нужно успеть собраться, остальное начинается с напоминанием */
+const EARLY = 30 * 60000;
+
 /* напоминания в момент начала задачи */
 let nT;
 function scheduleNotifications() {
@@ -24,11 +27,12 @@ function scheduleNotifications() {
         const [a, b] = x.tm.split(':').map(Number),
           q = parseDay(x.d);
         q.setHours(a, b);
+        const early = (x.k === 'meet' || x.k === 'life') && +q - EARLY > Date.now();
         return {
           id,
-          at: +q,
+          at: early ? +q - EARLY : +q,
           title: x.t || 'Задача',
-          body: [(database.projects || {})[x.p]?.name, num(x.h) ? hr(num(x.h)) + ' ч' : '']
+          body: [early && 'через полчаса, в ' + x.tm, (database.projects || {})[x.p]?.name, num(x.h) ? hr(num(x.h)) + ' ч' : '']
             .filter(Boolean)
             .join(' · '),
         };

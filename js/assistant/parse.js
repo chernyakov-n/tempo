@@ -2,6 +2,7 @@ import { parseDay, today, iso, add, pad } from '../core/common.js';
 import { view, day } from '../ui/navigation.js';
 import { projectsById } from '../data/store.js';
 import { personIn } from '../core/people.js';
+import { guessKind } from '../core/kinds.js';
 
 /* быстрая запись: фраза → разбор → форма */
 const WDN = [
@@ -63,7 +64,7 @@ function parse(text) {
         break;
       }
     }
-  if (/срок|дедлайн|до\s+\d/.test(s) && o.d) {
+  if (/срок|дедлайн|до\s+\d|(^|[^а-я])(сдать|сдача|сдаем)/.test(s) && o.d) {
     o.due = o.d;
   }
   {
@@ -73,9 +74,6 @@ function parse(text) {
   if (/полтора\s+час/.test(s)) o.h = 1.5;
   else if (/полчаса/.test(s)) o.h = 0.5;
   else if (!o.h && /(^|\s)час(\s|$|,)/.test(s)) o.h = 1;
-  if (/съемк|снимаем|снимать/.test(s)) o.k = 'shoot';
-  else if (/сдать|отдать|отправить|сдача/.test(s)) o.k = 'send';
-  else if (/смет|созвон|позвонить|бронь|забронир|написать|сообщени|счет/.test(s)) o.k = 'ops';
   o.w = personIn(text) || 'me';
   const project = text.match(/нов(ый|ого)\s+проект[а]?\s*[:\-—]?\s*([^,.;]+)/i);
   if (project) o.newProject = project[2].trim();
@@ -98,6 +96,7 @@ function parse(text) {
     }
     if (best) o.p = best;
   }
+  o.k = guessKind(text, !!(o.p || o.newProject));
   return o;
 }
 

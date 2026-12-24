@@ -123,6 +123,7 @@
         <div class="cols">
           <div class="box" id="nodate"></div>
           <div class="box" id="given"></div>
+          <div class="box" id="personal"></div>
           <div class="box" id="later"></div>
         </div>
       </section>
@@ -151,12 +152,16 @@
         </div>
         <div class="f">
           <label class="w">Что сделать<input id="ft" required autocomplete="off" /></label>
-          <label class="w">Проект<select id="fp"></select></label>
+          <label>Тип<select id="fk"></select></label>
+          <label>Проект<select id="fp"></select></label>
           <label class="w" id="fpnw" hidden>Название проекта<input id="fpn" autocomplete="off" /></label>
           <label>День<input type="date" id="fd" /></label>
           <label>Начало<input type="time" id="ftm" /></label>
           <label>Оценка, ч<input id="fh1" inputmode="decimal" autocomplete="off" /></label>
-          <label>Срок сдачи<input type="date" id="fdue" /></label>
+          <label><span id="fduet">Срок сдачи</span><input type="date" id="fdue" /></label>
+          <label class="w" id="fcapw" hidden
+            >Свободно в день съёмки, ч<input id="fcap" inputmode="decimal" autocomplete="off"
+          /></label>
           <div class="seg w" id="fw" role="group" aria-label="Кто делает">
             <button type="button" data-w="me">Делаю сам</button
             ><button type="button" data-w="other">Делегирую</button>
@@ -167,18 +172,7 @@
           <details class="md w" id="fmore">
             <summary>Ещё</summary>
             <div class="f">
-              <label
-                >Тип<select id="fk">
-                  <option value="work">Работа</option>
-                  <option value="send">Сдача</option>
-                  <option value="ops">Операционка</option>
-                  <option value="shoot">Съёмка</option>
-                </select></label
-              >
-              <label id="ffw">Ушло, ч<input id="ff" inputmode="decimal" autocomplete="off" /></label>
-              <label id="fcapw"
-                >Свободно в этот день, ч<input id="fcap" inputmode="decimal" autocomplete="off"
-              /></label>
+              <label class="w" id="ffw">Ушло, ч<input id="ff" inputmode="decimal" autocomplete="off" /></label>
               <label class="w">Заметка<textarea id="fn" rows="2"></textarea></label>
               <div class="w fsw">
                 <label for="fsi">Подпункты</label>

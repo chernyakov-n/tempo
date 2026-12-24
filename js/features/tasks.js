@@ -12,6 +12,7 @@ import { $, esc, today, num, shortDate } from '../core/common.js';
 import { stopTimer, forgotten, span } from '../core/timer.js';
 import { skip, clearSkipped } from '../core/focus.js';
 import { who, people, cleanName } from '../core/people.js';
+import { KINDS, kindOf, dueOf, guessKind } from '../core/kinds.js';
 
 let currentTask = null,
   opened = {}, // задача, какой она была при открытии формы
@@ -140,8 +141,30 @@ $('#fw').addEventListener('click', (e) => {
   setGiven(b.dataset.w === 'other');
   if (given) $('#fwn').focus();
 });
-const showKind = () => ($('#fcapw').hidden = $('#fk').value !== 'shoot');
-$('#fk').addEventListener('change', showKind);
+$('#fk').innerHTML = Object.entries(KINDS)
+  .map(([k, name]) => `<option value="${k}">${name}</option>`)
+  .join('');
+const showKind = () => {
+  $('#fcapw').hidden = $('#fk').value !== 'shoot';
+  $('#fduet').textContent = $('#fk').value === 'work' ? 'Срок сдачи' : 'Срок';
+};
+/* у новой задачи тип подсказывают её слова, пока его не выбрали руками */
+let guessing = false;
+$('#fk').addEventListener('change', () => {
+  guessing = false;
+  showKind();
+});
+const guess = () => {
+  if (!guessing) return;
+  $('#fk').value = guessKind($('#ft').value, !!$('#fp').value);
+  showKind();
+};
+$('#ft').addEventListener('input', guess);
+$('#fp').addEventListener('change', guess);
+/* у прежней «Сдачи» срок — это её день: перенесли день, едет и срок */
+$('#fd').addEventListener('change', () => {
+  if (opened.k === 'send' && !opened.due) $('#fdue').value = $('#fd').value;
+});
 /* что сейчас стоит в полях */
 function readForm() {
   const left = $('#fsi').value.trim();
@@ -175,12 +198,13 @@ function openTask(id, pre = {}) {
   setGiven(!!who(x));
   $('#fd').value = x.d || '';
   $('#ftm').value = x.tm ? x.tm.padStart(5, '0') : '';
-  $('#fdue').value = x.due || '';
+  $('#fdue').value = dueOf(x);
   $('#fh1').value = comma(x.h);
   // у идущего дела показываем время вместе с текущим отсчётом
   $('#ff').value = comma(x.run ? stopTimer(x).f : x.f);
   $('#ffw').hidden = !id;
-  $('#fk').value = x.k || 'work';
+  $('#fk').value = kindOf(x);
+  guessing = !id;
   $('#fcap').value = x.cap == null ? '' : String(x.cap).replace('.', ',');
   showKind();
   $('#fn').value = x.n || '';
@@ -188,7 +212,7 @@ function openTask(id, pre = {}) {
   $('#fsi').value = '';
   fsr();
   // редкие поля спрятаны, но написанное в них сразу видно
-  $('#fmore').open = !!(x.n || x.s?.length || x.k === 'shoot');
+  $('#fmore').open = !!(x.n || x.s?.length);
   $('#ferr').textContent = '';
   $('#fx').hidden = !id;
   $('#fx').textContent = 'Удалить';
@@ -245,7 +269,7 @@ $('#fm').addEventListener('submit', (e) => {
     error = formError(now);
   if (error) {
     $('#ferr').textContent = error[0];
-    if (['#ff', '#fcap'].includes(error[1])) $('#fmore').open = true;
+    if (error[1] === '#ff') $('#fmore').open = true;
     $(error[1]).focus();
     return;
   }
@@ -256,6 +280,8 @@ $('#fm').addEventListener('submit', (e) => {
     if (key === 'cap' && now.k !== 'shoot') continue;
     if (!id || JSON.stringify(now[key]) !== JSON.stringify(shown[key])) x[key] = now[key];
   }
+  // срок поправили руками: дальше он живёт сам, без старой пометки «сдача в свой день»
+  if (x.k === 'send' && now.due !== shown.due) x.k = 'work';
   if (x.p === NEW) x.p = newProject($('#fpn').value.trim());
   close();
   updateTask(
