@@ -30,7 +30,7 @@ import {
 } from '../core/common.js';
 import { planMeta, activeItems, projectsById } from '../data/store.js';
 
-import { card } from './cards.js';
+import { cards, label, byProject } from './cards.js';
 
 function head() {
   if (isVac(today)) {
@@ -112,12 +112,11 @@ function timeline(bl, day) {
       ht = Math.max(((b.e - b.s) / 60) * HH - 3, 28);
     const sub = [
       fmt(b.s) + '–' + fmt(b.e),
-      projectsById[x.p]?.name || '',
       s.length ? s.filter((z) => z.done).length + '/' + s.length : '',
     ]
       .filter(Boolean)
       .join(' · ');
-    o += `<div class="blk${ht < 44 ? ' sm' : ''}${x.done ? ' done' : ''}${x.k === 'shoot' ? ' bs' : ''}" style="--c:${esc(col(x.p))};top:${top}px;height:${ht}px;left:calc(46px + (100% - 46px)*${b.c}/${b.n});width:calc((100% - 46px)/${b.n} - 4px)" data-id="${esc(b.i)}"><button class="ck" data-ck aria-label="Отметить: ${esc(x.t)}"><span></span></button><button class="bt" data-ed><b>${x.k === 'shoot' ? 'Съёмка: ' : ''}${esc(x.t)}</b>${ht >= 44 ? `<small>${esc(sub)}</small>` : ''}</button></div>`;
+    o += `<div class="blk${ht < 44 ? ' sm' : ''}${x.done ? ' done' : ''}${x.k === 'shoot' ? ' bs' : ''}" style="--c:${esc(col(x.p))};top:${top}px;height:${ht}px;left:calc(46px + (100% - 46px)*${b.c}/${b.n});width:calc((100% - 46px)/${b.n} - 4px)" data-id="${esc(b.i)}"><button class="ck" data-ck aria-label="Отметить: ${esc(x.t)}"><span></span></button><button class="bt" data-ed><span class="bh">${label(x.p)}${ht >= 44 ? `<small>${esc(sub)}</small>` : ''}</span><b>${x.k === 'shoot' ? 'Съёмка: ' : ''}${esc(x.t)}</b></button></div>`;
   }
   if (day === today) {
     const d = new Date();
@@ -126,6 +125,8 @@ function timeline(bl, day) {
   }
   return `<div class="tl" style="height:${((en - st) / 60) * HH + 10}px">${o}</div>`;
 }
+const shoot = ([i, x]) =>
+  `<div class="shoot" data-id="${esc(i)}" data-ed>${label(x.p)} Съёмка: ${esc(x.t)}</div>`;
 function renderDay(day, dmode) {
   const dt = parseDay(day),
     c = cap(day),
@@ -154,36 +155,26 @@ function renderDay(day, dmode) {
       und = me.filter(([, x]) => !x.tm && x.done);
     let h = sh
       .filter(([, x]) => !x.tm)
-      .map(([i, x]) => `<div class="shoot" data-id="${esc(i)}" data-ed>Съёмка: ${esc(x.t)}</div>`)
+      .map(shoot)
       .join('');
-    if (late.length)
-      h +=
-        '<p class="grp">Хвосты с прошлых дней</p>' + late.map(([i, x]) => card(i, x, { late: 1 })).join('');
+    if (late.length) h += '<p class="grp">Хвосты с прошлых дней</p>' + cards(late, 'late', { late: 1 });
     if (un.length)
-      h +=
-        '<p class="grp">Без времени — открой задачу и поставь начало</p>' +
-        un.map(([i, x]) => card(i, x)).join('');
+      h += '<p class="grp">Без времени — открой задачу и поставь начало</p>' + cards(un, 'todo');
     h += timeline(timed, day);
-    if (ro.length) h += '<p class="grp">У Ромы</p>' + ro.map(([i, x]) => card(i, x)).join('');
-    if (und.length) h += '<p class="grp">Сделано</p>' + und.map(([i, x]) => card(i, x)).join('');
+    if (ro.length) h += '<p class="grp">У Ромы</p>' + cards(ro, 'roma');
+    if (und.length) h += '<p class="grp">Сделано</p>' + cards(und, 'done');
     $('#dlist').innerHTML = h;
     return;
   }
-  let h = sh
-    .map(([i, x]) => `<div class="shoot" data-id="${esc(i)}" data-ed>Съёмка: ${esc(x.t)}</div>`)
-    .join('');
-  if (late.length)
-    h +=
-      '<p class="grp">Хвосты с прошлых дней</p>' +
-      late.map(([i, x]) => card(i, x, { late: 1, subs: 1 })).join('');
-  h += todo.length
-    ? (late.length ? '<p class="grp">На этот день</p>' : '') +
-      todo.map(([i, x]) => card(i, x, { subs: 1 })).join('')
+  let h = sh.map(shoot).join('');
+  // хвосты стоят вместе с задачами дня, чтобы проект не появлялся в списке дважды
+  h += late.length + todo.length
+    ? cards([...late, ...todo], 'todo', { late: day === today, subs: 1 })
     : isVac(day)
       ? ''
       : '<p class="empty">На этот день задач нет.</p>';
-  if (ro.length) h += '<p class="grp">У Ромы</p>' + ro.map(([i, x]) => card(i, x, { subs: 1 })).join('');
-  if (dn.length) h += '<p class="grp">Сделано</p>' + dn.map(([i, x]) => card(i, x, { subs: 1 })).join('');
+  if (ro.length) h += '<p class="grp">У Ромы</p>' + cards(ro, 'roma', { subs: 1 });
+  if (dn.length) h += '<p class="grp">Сделано</p>' + cards(dn, 'done', { subs: 1 });
   $('#dlist').innerHTML = h;
 }
 function chip(id, x, m) {
@@ -193,7 +184,7 @@ function chip(id, x, m) {
     m === 'w'
       ? `<span>${esc(x.t)}${x.w === 'roma' ? ' · Рома' : ''}${x.s?.length ? ' · ' + x.s.filter((z) => z.done).length + '/' + x.s.length : ''}</span><small>${x.h ? esc(hr(num(x.h))) + ' ч' : ''}</small>`
       : esc(x.t);
-  return `<button class="ch${x.done ? ' dn' : ''}" style="--c:${esc(col(x.p))}" data-id="${esc(id)}" data-ed draggable="true" title="${esc(x.t)}">${inner}</button>`;
+  return `<button class="ch${x.done ? ' dn' : ''}" style="--c:${esc(col(x.p))}" data-id="${esc(id)}" data-ed draggable="true" title="${esc([projectsById[x.p]?.name, x.t].filter(Boolean).join(' · '))}">${inner}</button>`;
 }
 function cell(d, m, inM = true) {
   const dt = parseDay(d),
@@ -215,12 +206,17 @@ function cell(d, m, inM = true) {
     : (m === 'm' ? l : l || c.n)
       ? `<div class="cl"><i style="width:${Math.min((l / Math.max(c.m, l, 1)) * 100, 100)}%;background:${lc(l, c)}"></i></div>`
       : '';
-  return `<div class="cell${d === today ? ' now' : ''}${vac ? ' vac' : we ? ' off' : ''}${inM ? '' : ' out'}" data-day="${d}"><div class="ch-h"><b>${hd}</b><span>${ld}</span></div>${b}${s
-    .slice(0, lim)
-    .map(([i, x]) => chip(i, x, m))
-    .join(
-      '',
-    )}${s.length > lim ? `<span class="more">ещё ${s.length - lim}</span>` : ''}${dues.map(([i, x]) => `<button class="ch due" style="--c:${esc(col(x.p))}" data-id="${esc(i)}" data-ed>срок: ${esc(x.t)}</button>`).join('')}</div>`;
+  // в неделе название проекта стоит один раз над его задачами
+  const chips =
+    m === 'w'
+      ? byProject(s)
+          .map(([p, rows]) => `<div class="cg">${label(p)}${rows.map(([i, x]) => chip(i, x, m)).join('')}</div>`)
+          .join('')
+      : s
+          .slice(0, lim)
+          .map(([i, x]) => chip(i, x, m))
+          .join('');
+  return `<div class="cell${d === today ? ' now' : ''}${vac ? ' vac' : we ? ' off' : ''}${inM ? '' : ' out'}" data-day="${d}"><div class="ch-h"><b>${hd}</b><span>${ld}</span></div>${b}${chips}${s.length > lim ? `<span class="more">ещё ${s.length - lim}</span>` : ''}${dues.map(([i, x]) => `<button class="ch due" style="--c:${esc(col(x.p))}" data-id="${esc(i)}" data-ed>срок: ${esc([projectsById[x.p]?.name, x.t].filter(Boolean).join(' · '))}</button>`).join('')}</div>`;
 }
 function renderCalendar(view, anc) {
   if (view === 'week') {

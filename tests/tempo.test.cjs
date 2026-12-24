@@ -1177,3 +1177,42 @@ test('Деньги словами: исправить, удалить, спро�
   a.applyPlan();
   assert.equal(a.debtsById.d.done, false);
 });
+
+test('Две задачи проекта собираются в одну карточку, единственная остаётся отдельной', async () => {
+  const data = empty();
+  data.projects = {
+    a: { name: 'Кофейня', c: '#b9a6ee', st: 'active', u: 1 },
+    b: { name: 'Пекарня', c: '#f2a1a1', st: 'active', u: 1 },
+  };
+  const task = (t, p, d, o, more) => ({ t, p, d, o, h: 2, w: 'me', k: 'work', u: 1, ...more });
+  data.items = {
+    i1: task('Туториал', 'a', '2027-01-11', 1),
+    i2: task('Монтаж', 'b', '2027-01-11', 2),
+    i3: task('Обложка', 'a', '2027-01-08', 3),
+    i4: task('Без проекта 1', '', '2027-01-11', 4),
+    i5: task('Без проекта 2', '', '2027-01-11', 5),
+  };
+  const a = await app({ data });
+  a.renderDay('2027-01-11', 'l');
+  const html = a.$('#dlist').innerHTML;
+  // хвост и задача дня одного проекта стоят вместе, название проекта в группе не повторяется
+  assert.equal(html.match(/<details/g).length, 1);
+  assert.match(html, /data-gr="todo:a"><summary>.*?<b>Кофейня<\/b>.*?2 задачи.*?1 хвост.*?4 ч/);
+  assert.equal(html.match(/Кофейня/g).length, 1);
+  const group = html.slice(html.indexOf('<details'), html.indexOf('</details>'));
+  assert.ok(group.includes('data-id="i1"') && group.includes('data-id="i3"'));
+  assert.match(html, /<span class="pr"[^>]*>Пекарня<\/span><b>Монтаж<\/b>/);
+  for (const id of ['i2', 'i4', 'i5']) assert.ok(!group.includes(`data-id="${id}"`));
+});
+test('На шкале по часам и в неделе видно название проекта', async () => {
+  const data = empty();
+  data.projects = { a: { name: 'Кофейня', c: '#b9a6ee', st: 'active', u: 1 } };
+  const task = (t, tm, h) => ({ t, p: 'a', d: '2027-01-11', tm, h, w: 'me', k: 'work', u: 1 });
+  data.items = { i1: task('Туториал', '10:00', 2), i2: task('Звонок', '13:00', 0.5) };
+  const a = await app({ data });
+  a.renderDay('2027-01-11', 't');
+  assert.equal(a.$('#dlist').innerHTML.match(/class="pr"[^>]*>Кофейня</g).length, 2);
+  a.renderCalendar('week', a.parseDay('2027-01-11'));
+  // один раз над двумя задачами дня
+  assert.equal(a.$('#grid').innerHTML.match(/class="pr"[^>]*>Кофейня</g).length, 1);
+});

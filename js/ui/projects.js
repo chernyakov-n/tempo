@@ -1,6 +1,6 @@
 import { $, esc, shortDate } from '../core/common.js';
 import { projectsById, activeItems, planMeta } from '../data/store.js';
-import { mini } from './cards.js';
+import { mini, miniByProject } from './cards.js';
 import { left, days } from '../core/projects.js';
 import { hasBreak, horizonEnd } from '../core/schedule.js';
 
@@ -43,10 +43,10 @@ function renderProjects() {
     ? `<details class="md"${ao ? ' open' : ''}><summary>Архив: ${ar.length}</summary>${ar.map(([i, p]) => `<button class="mini" data-pid="${esc(i)}" data-pm="${esc(i)}"><span>${esc(p.name)}</span><small>удалится через ${days(left(p))}</small></button>`).join('')}</details>`
     : '';
   const ask = Object.entries(activeItems).filter(([, x]) => !x.done && (x.ask || !x.d));
-  $('#ask').innerHTML = '<h3>Нужно решение</h3>' + mini(ask);
+  $('#ask').innerHTML = '<h3>Нужно решение</h3>' + miniByProject(ask);
   $('#roma').innerHTML =
     '<h3>На Роме</h3>' +
-    mini(
+    miniByProject(
       Object.entries(activeItems)
         .filter(([, x]) => x.w === 'roma' && !x.done)
         .sort((a, b) => (a[1].d || '').localeCompare(b[1].d || '')),
@@ -56,7 +56,7 @@ function renderProjects() {
     '<h3>' +
     (hasBreak() ? 'После отпуска' : 'После ' + shortDate(later)) +
     '</h3>' +
-    mini(
+    miniByProject(
       Object.entries(activeItems)
         .filter(([, x]) => x.d > later && !x.done)
         .sort((a, b) => a[1].d.localeCompare(b[1].d)),

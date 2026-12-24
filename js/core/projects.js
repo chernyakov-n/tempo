@@ -9,7 +9,7 @@ import {
   persist,
   putItem,
 } from '../data/store.js';
-import { parseDay, today, num } from './common.js';
+import { parseDay, today, num, plural } from './common.js';
 
 /* жизнь проекта: active → done («Ждут оплаты») → arch (архив, 30 дней) → удаление. Открытые задачи закрытого проекта в план не попадают, но возвращаются вместе с ним */
 const KEEP = 30;
@@ -22,11 +22,7 @@ const owed = (id) => {
   );
 };
 const left = (p) => Math.max(0, KEEP - Math.round((parseDay(today) - parseDay(p.ar || today)) / 864e5));
-const days = (n) => {
-  const a = n % 100,
-    b = n % 10;
-  return n + ' ' + (a > 10 && a < 15 ? 'дней' : b === 1 ? 'день' : b > 1 && b < 5 ? 'дня' : 'дней');
-};
+const days = (n) => plural(n, 'день', 'дня', 'дней');
 /* сменить поля проекта и вернуть функцию отмены */
 function updateProject(id, o) {
   const old = { ar: '', ...projectsById[id] };
