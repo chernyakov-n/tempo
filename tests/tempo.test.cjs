@@ -1201,7 +1201,7 @@ test('Две задачи проекта собираются в одну кар
   assert.equal(html.match(/Кофейня/g).length, 1);
   const group = html.slice(html.indexOf('<details'), html.indexOf('</details>'));
   assert.ok(group.includes('data-id="i1"') && group.includes('data-id="i3"'));
-  assert.match(html, /<span class="pr"[^>]*>Пекарня<\/span><b>Монтаж<\/b>/);
+  assert.match(html, /<span class="cn">Пекарня<\/span><b>Монтаж<\/b>/);
   for (const id of ['i2', 'i4', 'i5']) assert.ok(!group.includes(`data-id="${id}"`));
 });
 test('На шкале по часам и в неделе видно название проекта', async () => {

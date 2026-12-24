@@ -2,7 +2,7 @@ import { esc, shortDate, hr, num, plural, today } from '../core/common.js';
 import { col } from '../core/schedule.js';
 import { projectsById } from '../data/store.js';
 
-/* проект — первое, что видно у задачи: плашка его цвета */
+/* плашка с проектом для шкалы, недели и общих списков; в карточках дня проект стоит крупным заголовком */
 const label = (pid) =>
   projectsById[pid]
     ? `<span class="pr" style="--c:${esc(col(pid))}">${esc(projectsById[pid].name)}</span>`
@@ -30,12 +30,13 @@ function card(id, x, o = {}) {
   if (x.done && x.f) meta.push('факт ' + esc(hr(num(x.f))) + ' ч');
   const info = [meta.join(' · '), ...tags].filter(Boolean).join(' ');
   const s = x.s || [];
-  const subs = o.subs
+  // внутри проекта пустая строка «+ подпункт» не нужна: первый подпункт добавляют в самой задаче
+  const subs = o.subs && (s.length || !o.inside)
     ? `<ul class="subs">${s.map((z, j) => `<li class="${z.done ? 'on' : ''}"><button class="sk${z.done ? ' on' : ''}" data-sck="${j}" aria-label="Отметить подпункт"><span></span></button><span>${esc(z.t)}</span><button class="sx" data-sx="${j}" aria-label="Удалить подпункт">×</button></li>`).join('')}</ul><form class="sadd" data-sadd><input placeholder="+ подпункт" aria-label="Новый подпункт"></form>`
     : s.length
       ? `<span class="meta" style="margin-left:48px">${s.filter((z) => z.done).length} из ${s.length} подпунктов</span>`
       : '';
-  return `<div class="card${x.done ? ' done' : ''}" style="--c:${esc(col(x.p))}" data-id="${esc(id)}"><div class="it"><button class="ck" data-ck aria-label="Отметить: ${esc(x.t)}"><span></span></button><button class="tx" data-ed>${o.inside ? '' : label(x.p)}<b>${esc(x.t)}</b>${info ? `<span class="meta">${info}</span>` : ''}</button><span class="h">${esc(hr(num(x.h)))} ч</span></div>${subs}</div>`;
+  return `<div class="card task${x.done ? ' done' : ''}" style="--c:${esc(col(x.p))}" data-id="${esc(id)}"><div class="it"><button class="ck" data-ck aria-label="Отметить: ${esc(x.t)}"><span></span></button><button class="tx" data-ed>${o.inside || !projectsById[x.p] ? '' : `<span class="cn">${esc(projectsById[x.p].name)}</span>`}<b>${esc(x.t)}</b>${info ? `<span class="meta">${info}</span>` : ''}</button><span class="h">${esc(hr(num(x.h)))} ч</span></div>${subs}</div>`;
 }
 /* раскрытые проекты помним, чтобы перерисовка дня их не закрывала */
 const openGroups = new Set();
@@ -64,7 +65,7 @@ function cards(list, section, o = {}) {
       const tail = late
         ? ` <span class="tag red">${plural(late, 'хвост', 'хвоста', 'хвостов')}</span>`
         : '';
-      return `<details class="gr" style="--c:${esc(col(pid))}" data-gr="${esc(key)}"${openGroups.has(key) ? ' open' : ''}><summary><span class="gt"><b>${esc(projectsById[pid].name)}</b><span class="meta">${meta}${tail}</span><span class="gp">${rows.map(([, x]) => esc(x.t)).join(' · ')}</span></span><span class="h">${esc(hr(rows.reduce((s, [, x]) => s + num(x.h), 0)))} ч</span></summary>${rows.map(([i, x]) => card(i, x, { ...o, inside: 1 })).join('')}</details>`;
+      return `<details class="gr" style="--c:${esc(col(pid))}" data-gr="${esc(key)}"${openGroups.has(key) ? ' open' : ''}><summary><span class="gt"><b>${esc(projectsById[pid].name)}</b><span class="meta">${meta}${tail}</span><span class="gp">${rows.map(([, x]) => esc(x.t)).join(' · ')}</span></span><span class="h">${esc(hr(rows.reduce((s, [, x]) => s + num(x.h), 0)))} ч</span></summary><div class="gl">${rows.map(([i, x]) => card(i, x, { ...o, inside: 1 })).join('')}</div></details>`;
     })
     .join('');
 }
