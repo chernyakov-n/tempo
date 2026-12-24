@@ -1,4 +1,6 @@
 const $ = (s) => document.querySelector(s);
+/* то же внутри копии экрана: соседнюю страницу для свайпа рисует тот же код, что и сам экран */
+const within = (root) => (root ? (s) => root.querySelector(s) : $);
 const esc = (s) =>
   String(s ?? '').replace(
     /[&<>"']/g,
@@ -82,6 +84,7 @@ const today = iso(new Date());
 const views = ['day', 'week', 'month', 'projects', 'money'];
 
 export {
+  within,
   today,
   palette,
   vivid,

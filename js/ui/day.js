@@ -2,6 +2,7 @@
 import {
   today,
   $,
+  within,
   esc,
   hr,
   num,
@@ -239,7 +240,8 @@ function dayNote(day, me, late) {
   return [rel, main, over, tail && `хвосты ${hr(tail)} ч`, away(day) && `личное ${hr(away(day))} ч`].filter(Boolean).join(', ');
 }
 
-function renderDay(day) {
+function renderDay(day, root) {
+  const $ = within(root);
   const dt = parseDay(day),
     isToday = day === today,
     its = of(day),

@@ -14,6 +14,7 @@ import {
 import {
   today,
   $,
+  within,
   shortDate,
   add,
   parseDay,
@@ -103,7 +104,8 @@ function cell(d, m, inM = true) {
           .join('');
   return `<div class="cell${d === today ? ' now' : ''}${vac ? ' vac' : we ? ' off' : ''}${inM ? '' : ' out'}" data-day="${d}"><div class="ch-h"><b>${hd}</b><span>${ld}</span></div>${b}${chips}${s.length > lim ? `<span class="more">ещё ${s.length - lim}</span>` : ''}${dues.map(([i, x]) => `<button class="ch due" style="--c:${esc(col(x.p))}" data-id="${esc(i)}" data-ed>срок: ${esc([projectsById[x.p]?.name, x.t].filter(Boolean).join(' · '))}</button>`).join('')}</div>`;
 }
-function renderCalendar(view, anc) {
+function renderCalendar(view, anc, root) {
+  const $ = within(root);
   if (view === 'week') {
     const s = weekStart(anc),
       e = add(s, 6),

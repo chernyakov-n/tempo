@@ -25,6 +25,7 @@ const focusPC = (s) => {
   if (matchMedia('(hover:hover) and (pointer:fine)').matches) $(s).focus({ preventScroll: true });
 };
 function show(s) {
+  window.getSelection?.()?.removeAllRanges();
   $(s + ' .sheet').scrollTop = 0;
   lockSync(true);
   $(s).classList.add('on');
@@ -60,5 +61,41 @@ const mo = new MutationObserver(() => lockSync());
 document
   .querySelectorAll('.ov')
   .forEach((o) => mo.observe(o, { attributes: true, attributeFilter: ['class'] }));
+
+/* Клавиатура закрывает низ экрана, а iPhone вместо окна сдвигает всю страницу: заголовок уезжает, прокрутка упирается.
+   Поэтому ужимаем окно до видимой части, дальше оно прокручивается само, и подводим к нему поле, в которое пишут */
+const visible = window.visualViewport;
+let gaps = '';
+function reveal(field, sheet) {
+  const box = (field.closest('label, .give, .sadd') || field).getBoundingClientRect(),
+    view = sheet.getBoundingClientRect(),
+    head = sheet.querySelector('.shh')?.offsetHeight || 0,
+    below = box.bottom + 20 - view.bottom,
+    above = view.top + head + 8 - box.top;
+  if (below > 0) sheet.scrollBy({ top: below, behavior: 'smooth' });
+  else if (above > 0) sheet.scrollBy({ top: -above, behavior: 'smooth' });
+}
+function fitKeyboard(moved) {
+  const field = document.activeElement,
+    ov = field?.closest?.('.ov.on'),
+    box = ov?.getBoundingClientRect(),
+    // innerHeight здесь не годится: в одних версиях iOS он уменьшается вместе с клавиатурой, в других нет
+    from = visible.pageTop - scrollY,
+    open = !!ov && box.height - visible.height > 100,
+    top = open ? Math.max(0, Math.round(from - box.top)) : 0,
+    bottom = open ? Math.max(0, Math.round(box.bottom - from - visible.height)) : 0,
+    changed = gaps !== (gaps = top + ' ' + bottom);
+  if (changed) {
+    document.documentElement.style.setProperty('--ov-top', top + 'px');
+    document.documentElement.style.setProperty('--ov-bottom', bottom + 'px');
+  }
+  if (open && (changed || moved)) reveal(field, ov.querySelector('.sheet'));
+}
+if (visible) {
+  visible.addEventListener('resize', () => fitKeyboard());
+  visible.addEventListener('scroll', () => fitKeyboard());
+  document.addEventListener('focusin', () => requestAnimationFrame(() => fitKeyboard(true)));
+  document.addEventListener('focusout', () => requestAnimationFrame(() => fitKeyboard()));
+}
 
 export { toast, onClose, show, focusPC, close, undo };

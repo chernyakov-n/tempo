@@ -11,6 +11,8 @@ let timer = 0,
   x0 = 0,
   y0 = 0,
   eat = false;
+/* меню открылось прямо под пальцем: пока его не отпустят, телефон не должен ничего в меню нажать или выделить */
+const pressed = (on) => document.documentElement.classList.toggle('held', on);
 const stopHold = () => {
   clearTimeout(timer);
   hold = null;
@@ -27,6 +29,7 @@ function held(e) {
 }
 document.addEventListener('pointerdown', (e) => {
   stopHold();
+  pressed(false);
   eat = false; // новое касание: прошлый жест его не гасит
   if (e.pointerType === 'mouse' || !e.isPrimary) return;
   const open = held(e);
@@ -37,6 +40,7 @@ document.addEventListener('pointerdown', (e) => {
     stopHold();
     swipe = null;
     eat = true;
+    pressed(true);
     notifyNative({ t: 'haptic' });
     open();
   };
@@ -46,11 +50,15 @@ document.addEventListener('pointerdown', (e) => {
 document.addEventListener('pointermove', (e) => {
   if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stopHold();
 });
-document.addEventListener('pointercancel', stopHold);
+document.addEventListener('pointercancel', () => {
+  stopHold();
+  pressed(false);
+});
 /* страница подвисла и таймер опоздал: судим по времени самих касаний */
 document.addEventListener('pointerup', (e) => {
   if (hold && e.timeStamp - hold.at >= HOLD) hold.run();
   stopHold();
+  pressed(false);
 });
 document.addEventListener('contextmenu', (e) => {
   const open = held(e);
@@ -77,60 +85,93 @@ document.addEventListener(
   true,
 );
 
-/* ---------- свайп */
-let swipe = null;
+/* ---------- свайп: соседняя страница едет рядом с текущей, как в листалках самого телефона */
+const START = 6, // px: дальше уже видно, вбок ведут или вниз
+  GAP = 16, // просвет между страницами
+  SETTLE = 260; // мс, за которые страница доезжает
+let swipe = null, // палец ведёт страницу
+  settling = null; // страница доезжает сама: вызов сразу ставит её на место
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-/* page() — что листаем (или null), move(1) — вперёд, move(-1) — назад */
-export function onSwipe(page, move) {
-  document.addEventListener('pointerdown', (e) => {
+/* пока страница едет, её нельзя перерисовывать: палец потеряет то, что держит */
+export const swiping = () => !!(swipe?.on || settling);
+
+/* el — что едет под пальцем, can() — можно ли сейчас листать, peek(1 | -1) — готовая соседняя страница,
+   done(dir) — чем кончилось: 1 вперёд, -1 назад, 0 остались на месте */
+export function onSwipe(el, can, peek, done) {
+  const drag = (s, dx) => {
+    const dir = dx < 0 ? 1 : -1;
+    if (dx && !s.near[dir]) {
+      const page = (s.near[dir] = peek(dir));
+      page.className = 'peek';
+      page.style.top = Math.max(0, scrollY) + 'px'; // соседняя страница открывается с начала
+      page.style.left = `calc(${dir * 100}% + ${dir * GAP}px)`;
+      el.append(page);
+    }
+    s.dx = dx;
+    el.style.transform = `translateX(${dx}px)`;
+  };
+  const settle = (s, dir) => {
+    let timer = 0;
     swipe = null;
-    if (e.pointerType === 'mouse' || !e.isPrimary || busy(e) || e.target.closest?.('.dock')) return;
-    const el = page();
-    if (el) swipe = { el, x: e.clientX, y: e.clientY, at: e.timeStamp, dx: 0, on: false };
+    settling = () => {
+      clearTimeout(timer);
+      settling = null;
+      el.classList.remove('settling');
+      el.style.transform = el.style.transition = '';
+      Object.values(s.near).forEach((page) => page.remove());
+      done(dir);
+    };
+    if (calm()) return settling();
+    // содержимое касаний не ловит: новое придётся на сам el и не потеряется, когда страница сменится
+    el.classList.add('settling');
+    el.style.transition = `transform ${SETTLE}ms cubic-bezier(0.22, 0.8, 0.3, 1)`;
+    el.style.transform = `translateX(${-dir * (el.offsetWidth + GAP)}px)`;
+    timer = setTimeout(settling, SETTLE + 20);
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return; // второй палец листанию не мешает
+    if (swipe?.on) settle(swipe, 0);
+    settling?.();
+    swipe = null;
+    if (e.pointerType === 'mouse' || busy(e) || e.target.closest?.('.dock') || !can()) return;
+    swipe = { x: e.clientX, y: e.clientY, px: e.clientX, at: e.timeStamp, dx: 0, v: 0, near: {}, on: false };
   });
   document.addEventListener('pointermove', (e) => {
-    if (!swipe) return;
-    const dx = e.clientX - swipe.x,
-      dy = e.clientY - swipe.y;
-    if (!swipe.on) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) swipe = null;
-      if (!swipe || Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-      swipe.on = true;
+    const s = swipe;
+    if (!s || !e.isPrimary) return;
+    const dx = e.clientX - s.x,
+      dy = e.clientY - s.y,
+      ms = e.timeStamp - s.at;
+    if (!s.on) {
+      if (Math.hypot(dx, dy) < START) return;
+      if (Math.abs(dx) <= Math.abs(dy)) {
+        swipe = null; // это прокрутка
+        return;
+      }
+      s.on = true;
+      s.x += Math.sign(dx) * START; // страница трогается с места, а не прыгает к пальцу
       stopHold();
     }
-    swipe.dx = dx;
-    if (!calm()) swipe.el.style.transform = `translateX(${dx}px)`;
+    if (ms > 0) s.v = (e.clientX - s.px) / ms;
+    s.px = e.clientX;
+    s.at = e.timeStamp;
+    drag(s, e.clientX - s.x);
   });
+  /* большой палец ведёт вбок по дуге. Без этого iPhone принимает её за прокрутку и отбирает жест на полпути */
+  el.addEventListener('touchmove', (e) => swipe?.on && e.cancelable && e.preventDefault(), { passive: false });
   const drop = (e, cancelled) => {
     const s = swipe;
-    swipe = null;
-    if (!s?.on) return;
-    eat = true;
-    const far = Math.abs(s.dx),
-      fast = far / Math.max(1, e.timeStamp - s.at) > 0.4;
-    const dir = s.dx < 0 ? 1 : -1,
-      from = `translateX(${s.dx}px)`;
-    s.el.style.transform = '';
-    if (cancelled || !(far > 90 || (fast && far > 30))) {
-      if (!calm()) s.el.animate([{ transform: from }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+    if (!e.isPrimary) return;
+    if (!s?.on) {
+      swipe = null;
       return;
     }
-    if (calm()) return move(dir);
-    s.el.animate([{ transform: from }, { transform: `translateX(${-dir * innerWidth}px)` }], {
-      duration: 130,
-      easing: 'ease-in',
-    });
-    setTimeout(() => {
-      if (page() !== s.el) return; // за это время открыли другую вкладку
-      move(dir);
-      s.el.animate(
-        [
-          { transform: `translateX(${dir * 70}px)`, opacity: 0 },
-          { transform: 'none', opacity: 1 },
-        ],
-        { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
-      );
-    }, 120);
+    eat = true;
+    // куда страница доехала бы сама с этой скоростью; палец перед отпусканием замер — скорости нет
+    const speed = e.timeStamp - s.at > 80 ? 0 : s.v,
+      reach = s.dx + speed * 200,
+      far = Math.abs(reach) > el.offsetWidth * 0.33 && reach * s.dx > 0;
+    settle(s, cancelled || !far ? 0 : s.dx < 0 ? 1 : -1);
   };
   document.addEventListener('pointerup', (e) => drop(e, false));
   document.addEventListener('pointercancel', (e) => drop(e, true));

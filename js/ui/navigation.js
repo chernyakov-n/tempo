@@ -8,10 +8,11 @@ import { renderMoney } from './money.js';
 import { track } from '../core/projects.js';
 import { agentEnabled } from '../assistant/groq.js';
 import { toast } from './dialogs.js';
-import { onSwipe } from './gestures.js';
+import { onSwipe, swiping } from './gestures.js';
 import { moveNote } from '../core/schedule.js';
 
-let pend = false;
+let pend = false,
+  late = false; // просили перерисовать, пока страница ехала
 let view = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'day';
 let day = today,
   anc = parseDay(today),
@@ -24,6 +25,11 @@ function onViewChange(fn) {
 }
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 function render() {
+  if (swiping()) {
+    late = true;
+    return;
+  }
+  late = false;
   head();
   /* у дня, открытого из недели или месяца, горит та вкладка, откуда его открыли */
   if (view === 'day' && day === today) from = null;
@@ -150,18 +156,38 @@ window.addEventListener('popstate', () => {
   }
 });
 /* соседний день, неделя или месяц */
+const near = (n) =>
+  view === 'day'
+    ? iso(add(parseDay(day), n))
+    : view === 'week'
+      ? add(anc, 7 * n)
+      : new Date(anc.getFullYear(), anc.getMonth() + n, 1);
 const mv = (n) => {
-  if (view === 'day') day = iso(add(parseDay(day), n));
-  else anc = view === 'week' ? add(anc, 7 * n) : new Date(anc.getFullYear(), anc.getMonth() + n, 1);
+  if (view === 'day') day = near(n);
+  else anc = near(n);
   render();
 };
+/* соседняя страница целиком, с заголовком и низом экрана: её видно рядом, пока палец листает */
+function peek(n) {
+  const box = document.createElement('div'),
+    page = $(view === 'day' ? '#v-day' : '#v-cal').cloneNode(true);
+  if (view === 'day') renderDay(near(n), page);
+  else renderCalendar(view, near(n), page);
+  box.append(page, $('#foot').cloneNode(true));
+  box.inert = true;
+  return box;
+}
 $('#dp').addEventListener('click', () => mv(-1));
 $('#dn').addEventListener('click', () => mv(1));
 onSwipe(
-  () => (view === 'day' ? $('#v-day') : view === 'week' || view === 'month' ? $('#v-cal') : null),
+  $('main'),
+  () => ['day', 'week', 'month'].includes(view),
+  peek,
   (n) => {
-    mv(n);
-    scrollTo(0, 0);
+    if (n) {
+      mv(n);
+      scrollTo(0, 0);
+    } else if (late) render();
   },
 );
 $('#cp').addEventListener('click', () => mv(-1));
@@ -194,7 +220,7 @@ document.addEventListener('drop', (e) => {
 });
 /* время идёт: обновляем остаток у текущего дела и линию на дорожке */
 setInterval(() => {
-  if (view === 'day' && !document.querySelector('.ov.on') && !document.activeElement?.closest('#dlist .sadd'))
+  if (view === 'day' && !swiping() && !document.querySelector('.ov.on') && !document.activeElement?.closest('#dlist .sadd'))
     renderDay(day);
 }, 30000);
 

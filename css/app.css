@@ -350,7 +350,18 @@ button {
 
 /* ---------- заголовок вкладки */
 main {
+  position: relative;
+  /* короткий день тоже листается с любого места экрана */
+  min-height: calc(100dvh - env(safe-area-inset-top));
   padding-bottom: calc(172px + env(safe-area-inset-bottom));
+}
+/* соседний день, неделя или месяц рядом с текущим, пока палец листает: js/ui/gestures.js */
+.peek {
+  position: absolute;
+  width: 100%;
+}
+main.settling > * {
+  pointer-events: none;
 }
 .cbar {
   display: grid;
@@ -1495,6 +1506,7 @@ main {
 }
 
 /* ---------- окна */
+/* --ov-top, --ov-bottom: что закрыла клавиатура, ставит js/ui/dialogs.js */
 .ov {
   position: fixed;
   inset: 0;
@@ -1523,10 +1535,10 @@ main {
   background: var(--bg);
   width: min(560px, 100%);
   max-height: 92vh;
-  max-height: 92dvh;
+  max-height: min(92dvh, 100% - var(--ov-top, 0px) - var(--ov-bottom, 0px) - env(safe-area-inset-top));
+  margin-bottom: var(--ov-bottom, 0px);
   overflow: auto;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
   border-radius: 8px 8px 0 0;
   padding: 20px;
   padding-bottom: calc(20px + env(safe-area-inset-bottom));
@@ -1886,16 +1898,21 @@ input[type='checkbox'] {
   color: var(--mute);
   opacity: 1;
 }
-/* зажатие не должно выделять текст и открывать меню самого телефона */
-[data-id],
-[data-pid] {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
+/* зажатие пальцем открывает меню задачи, а не выделяет текст. Выделять можно только в полях */
+@media (pointer: coarse) {
+  body {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :is(input, textarea) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }
-[data-id] input {
-  -webkit-user-select: text;
-  user-select: text;
+/* палец ещё лежит на экране: меню под ним уже открылось, но нажатий пока не ждёт */
+html.held .ov {
+  pointer-events: none;
 }
 
 /* ---------- правки помощника */

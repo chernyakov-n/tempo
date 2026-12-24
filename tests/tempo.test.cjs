@@ -19,16 +19,31 @@ async function app({
   },
 } = {}) {
   const noop = () => {},
-    nodes = {},
     listeners = [],
+    timers = [],
     storage = { 'tempo-data': JSON.stringify(data) };
-  function querySelector(key) {
-    return (nodes[key] ??= {
+  // у копии экрана свои узлы: соседний день не должен задевать настоящий
+  const screen = () => {
+    const nodes = {},
+      find = (key) => (nodes[key] ??= node(find));
+    return find;
+  };
+  function node(querySelector) {
+    return {
       value: '',
       textContent: '',
+      offsetWidth: 400,
       style: { removeProperty: noop },
       events: {},
+      parts: [],
       querySelector,
+      cloneNode: () => node(screen()),
+      append(...list) {
+        this.parts.push(...list);
+      },
+      remove() {
+        this.removed = true;
+      },
       classList: { contains: () => false, add: noop, remove: noop, toggle: noop },
       setAttribute: noop,
       focus: noop,
@@ -37,8 +52,9 @@ async function app({
       addEventListener(name, fn) {
         this.events[name] = fn;
       },
-    });
+    };
   }
+  const querySelector = screen();
   class Clock extends Date {
     constructor(...args) {
       super(...(args.length ? args : [+new Date(date + 'T12:00:00') + tick.ms]));
@@ -60,6 +76,7 @@ async function app({
     document: {
       querySelector: (key) => (key === '.ov.on' ? null : querySelector(key)),
       querySelectorAll: () => [],
+      createElement: () => node(screen()),
       addEventListener: (name, fn) => listeners.push([name, fn]),
       documentElement: querySelector('html'),
       body: querySelector('body'),
@@ -68,9 +85,9 @@ async function app({
       observe() {}
     },
     Date: Clock,
-    setTimeout: noop,
+    setTimeout: (fn) => (timers.push(fn), timers.length),
     setInterval: noop,
-    clearTimeout: noop,
+    clearTimeout: (n) => delete timers[n - 1],
     requestAnimationFrame: noop,
     cancelAnimationFrame: noop,
     performance: { now: () => 0 },
@@ -111,6 +128,8 @@ async function app({
       state: api,
       window: context.window,
       // событие на всей странице: жесты слушают document
+      // таймеры сами не идут: тест доводит анимацию до конца, когда нужно
+      wait: () => timers.splice(0).forEach((fn) => fn?.()),
       emit: (name, e) => listeners.forEach(([n, fn]) => n === name && fn(e)),
     },
     { get: (target, key) => target[key] ?? api[key] },
@@ -1447,6 +1466,67 @@ test('Зажатие открывает меню и гасит запоздал�
   assert.deepEqual(press(800), [true, true, true]);
   assert.deepEqual(press(120), [false, false, false]); // обычное нажатие проходит
   assert.deepEqual(press(800, 40), [false, false, false]); // палец листал список
+});
+test('Свайп: соседний день едет рядом, дуга большого пальца не теряется, короткое движение возвращает', async () => {
+  const data = empty();
+  data.meta = { vacFrom: '2027-01-12', vacTo: '2027-01-15' };
+  data.items = { a: { t: 'Титры', d: '2027-01-10', h: 1, w: 'me', k: 'work' }, b: { t: 'Монтаж', d: '2027-01-11', w: 'me', k: 'work' } };
+  const a = await app({ data }),
+    main = a.$('main'),
+    target = { matches: () => false, closest: () => null, parentElement: null };
+  let t = 0;
+  const e = (x, y, more) => ({ pointerType: 'touch', isPrimary: true, target, clientX: x, clientY: y, timeStamp: (t += 16), ...more }),
+    // путь пальца; отвечает, отобрал ли свайп жест у прокрутки
+    swipe = (...path) => {
+      a.emit('pointerdown', e(...path[0]));
+      path.slice(1).forEach((p) => a.emit('pointermove', e(...p)));
+      let claimed = false;
+      main.events.touchmove({ cancelable: true, preventDefault: () => (claimed = true) });
+      return claimed;
+    },
+    up = (name = 'pointerup') => a.emit(name, e(0, 0));
+  // вперёд, в отпуск: соседний день уже нарисован, а сам экран ещё прежний
+  assert.ok(swipe([300, 400], [280, 400], [200, 400], [100, 400]));
+  const next = main.parts.at(-1);
+  assert.equal(next.parts[0].querySelector('#dh').textContent, 'Вторник, 12');
+  assert.equal(a.$('#dh').textContent, 'Понедельник, 11');
+  assert.equal(main.style.transform, 'translateX(-194px)');
+  up();
+  a.wait();
+  assert.deepEqual([a.day, a.$('#dh').textContent, next.removed, main.style.transform], ['2027-01-12', 'Вторник, 12', true, '']);
+  // назад по дуге, как ведёт большой палец
+  assert.ok(swipe([80, 600], [90, 593], [160, 545], [300, 430]));
+  up();
+  a.wait();
+  assert.equal(a.day, '2027-01-11');
+  // короткое медленное движение и отобранный жест возвращают страницу на место
+  swipe([100, 400], [130, 400], [150, 400]);
+  t += 200;
+  up();
+  a.wait();
+  swipe([100, 400], [200, 400], [350, 400]);
+  up('pointercancel');
+  a.wait();
+  assert.deepEqual([a.day, main.style.transform], ['2027-01-11', '']);
+  // прокрутку вниз не трогаем
+  assert.ok(!swipe([100, 400], [104, 380], [200, 300]));
+  up();
+  // новое касание не ждёт, пока страница доедет
+  swipe([300, 400], [100, 400]);
+  up();
+  swipe([300, 400], [100, 400]);
+  up();
+  a.wait();
+  assert.equal(a.day, '2027-01-13');
+  // пришла синхронизация, пока палец держит страницу: перерисуем, когда отпустит
+  swipe([100, 400], [120, 400]);
+  a.putItem('b', { ...a.activeItems.b, d: '2027-01-13', t: 'Новое' });
+  a.render();
+  assert.ok(!a.$('#dlist').innerHTML.includes('Новое'));
+  t += 200;
+  up();
+  a.wait();
+  assert.ok(a.$('#dlist').innerHTML.includes('Новое'));
 });
 test('Меню задачи: дни без текущего, поручение и действия по состоянию', async () => {
   const data = empty();
