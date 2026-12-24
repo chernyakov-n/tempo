@@ -20,6 +20,7 @@ async function app({
 } = {}) {
   const noop = () => {},
     nodes = {},
+    listeners = [],
     storage = { 'tempo-data': JSON.stringify(data) };
   function querySelector(key) {
     return (nodes[key] ??= {
@@ -57,9 +58,9 @@ async function app({
     scrollY: 0,
     scrollTo: noop,
     document: {
-      querySelector,
+      querySelector: (key) => (key === '.ov.on' ? null : querySelector(key)),
       querySelectorAll: () => [],
-      addEventListener: noop,
+      addEventListener: (name, fn) => listeners.push([name, fn]),
       documentElement: querySelector('html'),
       body: querySelector('body'),
     },
@@ -104,7 +105,14 @@ async function app({
     }
   }
   return new Proxy(
-    { $: querySelector, storage, state: api, window: context.window },
+    {
+      $: querySelector,
+      storage,
+      state: api,
+      window: context.window,
+      // событие на всей странице: жесты слушают document
+      emit: (name, e) => listeners.forEach(([n, fn]) => n === name && fn(e)),
+    },
     { get: (target, key) => target[key] ?? api[key] },
   );
 }
@@ -1324,6 +1332,32 @@ test('Закрытый хвост виден в сегодняшнем спис�
   a.toggleDone('tail');
   assert.match(a.$('#dlist').innerHTML, /class="row done"[^>]*data-id="tail"/);
   assert.equal(a.$('#dl').textContent, 'осталось 3 ч из 5');
+});
+test('Зажатие открывает меню и гасит запоздалый клик, даже если таймер не успел', async () => {
+  const data = empty();
+  data.items = { a: { t: 'Монтаж', d: '2027-01-11', w: 'me', k: 'work' } };
+  const a = await app({ data }),
+    target = { matches: (s) => s === '[data-id]', closest: () => null, dataset: { id: 'a' }, parentElement: null },
+    seen = [],
+    e = (x) => ({
+      pointerType: 'touch', isPrimary: true, cancelable: true, target, clientX: 100, clientY: 100, timeStamp: 0,
+      preventDefault: () => seen.push('prevent'), stopPropagation: () => seen.push('stop'), ...x,
+    }),
+    // таймеры в тестах не идут: так же ведёт себя подвисшая страница
+    press = (ms, moved = 0) => {
+      seen.length = 0;
+      a.$('#tml').innerHTML = '';
+      a.emit('pointerdown', e());
+      if (moved) a.emit('pointermove', e({ clientY: 100 + moved }));
+      a.emit('pointerup', e({ timeStamp: ms, clientY: 100 + moved }));
+      a.emit('touchend', e());
+      const prevented = seen.includes('prevent');
+      a.emit('click', e());
+      return [a.$('#tml').innerHTML !== '', prevented, seen.includes('stop')];
+    };
+  assert.deepEqual(press(800), [true, true, true]);
+  assert.deepEqual(press(120), [false, false, false]); // обычное нажатие проходит
+  assert.deepEqual(press(800, 40), [false, false, false]); // палец листал список
 });
 test('Меню задачи: дни без текущего, поручение и действия по состоянию', async () => {
   const data = empty();

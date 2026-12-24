@@ -7,10 +7,14 @@ const HOLD = 420, // мс до меню
 /* ---------- зажатие. На компьютере то же меню открывает правая кнопка мыши */
 const holds = [];
 let timer = 0,
+  hold = null, // ждём, что палец задержится: { run, at }
   x0 = 0,
   y0 = 0,
-  eat = 0;
-const stopHold = () => clearTimeout(timer);
+  eat = false;
+const stopHold = () => {
+  clearTimeout(timer);
+  hold = null;
+};
 export function onHold(selector, open) {
   holds.push([selector, open]);
 }
@@ -23,23 +27,31 @@ function held(e) {
 }
 document.addEventListener('pointerdown', (e) => {
   stopHold();
-  eat = 0; // новое касание: прошлый жест его не гасит
+  eat = false; // новое касание: прошлый жест его не гасит
   if (e.pointerType === 'mouse' || !e.isPrimary) return;
   const open = held(e);
   if (!open) return;
   x0 = e.clientX;
   y0 = e.clientY;
-  timer = setTimeout(() => {
+  const run = () => {
+    stopHold();
     swipe = null;
-    eat = Date.now();
+    eat = true;
     notifyNative({ t: 'haptic' });
     open();
-  }, HOLD);
+  };
+  hold = { run, at: e.timeStamp };
+  timer = setTimeout(run, HOLD);
 });
 document.addEventListener('pointermove', (e) => {
   if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stopHold();
 });
-for (const name of ['pointerup', 'pointercancel']) document.addEventListener(name, stopHold);
+document.addEventListener('pointercancel', stopHold);
+/* страница подвисла и таймер опоздал: судим по времени самих касаний */
+document.addEventListener('pointerup', (e) => {
+  if (hold && e.timeStamp - hold.at >= HOLD) hold.run();
+  stopHold();
+});
 document.addEventListener('contextmenu', (e) => {
   const open = held(e);
   if (!open) {
@@ -50,16 +62,17 @@ document.addEventListener('contextmenu', (e) => {
   stopHold();
   open();
 });
-/* «клик», который палец оставляет после зажатия или свайпа, не должен ничего нажать */
-document.addEventListener('pointerup', () => eat && (eat = Date.now()), true);
+/* «клик», который палец оставляет после зажатия или свайпа, не должен ничего нажать.
+   На iPhone он приходит с опозданием, поэтому отменяем его сразу на touchend, а опоздавший гасим до следующего касания */
+document.addEventListener('touchend', (e) => eat && e.cancelable && e.preventDefault(), { passive: false });
 document.addEventListener(
   'click',
   (e) => {
-    if (eat && Date.now() - eat < 350) {
+    if (eat) {
       e.stopPropagation();
       e.preventDefault();
     }
-    eat = 0;
+    eat = false;
   },
   true,
 );
@@ -92,7 +105,7 @@ export function onSwipe(page, move) {
     const s = swipe;
     swipe = null;
     if (!s?.on) return;
-    eat = Date.now();
+    eat = true;
     const far = Math.abs(s.dx),
       fast = far / Math.max(1, e.timeStamp - s.at) > 0.4;
     const dir = s.dx < 0 ? 1 : -1,
