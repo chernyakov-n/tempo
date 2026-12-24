@@ -157,6 +157,12 @@ button {
   /* --kb: высота клавиатуры, ставит js/ui/command.js */
   transform: translateY(calc(var(--kb, 0px) * -1));
 }
+/* пока печатаешь на телефоне, вкладки спрятаны: их место закрывает панель над клавиатурой iPhone */
+@media (pointer: coarse) and (max-width: 899px) {
+  .dock:has(#qi:focus) .tabs {
+    visibility: hidden;
+  }
+}
 .line {
   display: flex;
   gap: 8px;
