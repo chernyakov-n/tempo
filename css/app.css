@@ -253,11 +253,9 @@ button {
 .qa.wide .mic {
   margin-left: auto;
 }
-.qa.rec .grow {
-  min-height: 88px;
-}
 /* пока поле пустое, отправлять нечего */
-.qa:not(.has) .btn {
+.cmd:not(.band) .qa:not(.has) .btn,
+.cmd:not(.band) .vo {
   display: none;
 }
 .mic {
@@ -275,24 +273,6 @@ button {
   width: 24px;
   height: 24px;
 }
-/* --lvl от 0 до 1 задаёт js/assistant/meter.js по громкости голоса */
-.mic.on {
-  background: var(--bad);
-  color: var(--on);
-  transform: scale(calc(1 + var(--lvl, 0) * 0.18));
-  z-index: 1;
-}
-.mic.on::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: var(--bad);
-  opacity: calc(0.2 + var(--lvl, 0) * 0.25);
-  transform: scale(calc(1 + var(--lvl, 0) * 0.28));
-  z-index: -1;
-  pointer-events: none;
-}
 .hint {
   color: var(--mute);
   font-size: 16px;
@@ -302,6 +282,128 @@ button {
 .cmd .hint {
   font-size: 15px;
   padding: 0 4px 8px;
+}
+/* ---------- диктовка: строка команды становится полосой во всю ширину. Режимы ставит setVoice() в js/ui/command.js */
+.cmd.band {
+  --bx: max(20px + env(safe-area-inset-left), 50% - 320px);
+  position: relative;
+  /* сверху остаётся зазор в 4 px, как между полосами дня */
+  margin: -6px calc(-12px - env(safe-area-inset-right)) 0 calc(-12px - env(safe-area-inset-left));
+  padding: 12px var(--bx) 16px;
+  background: var(--panel);
+}
+.cmd.band.rec {
+  background: var(--bad);
+  color: var(--on);
+}
+.band .plus,
+.band .mic,
+.cmd.band #qh {
+  display: none;
+}
+.cmd.band #qs {
+  position: static;
+  min-height: 20px;
+  margin: 0;
+  padding: 0 52px 0 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: 16px;
+}
+#vc {
+  position: absolute;
+  top: 12px;
+  right: var(--bx);
+  font-size: 16px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.band .qa {
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 0;
+  background: none;
+}
+.band .qa:focus-within {
+  outline: none;
+}
+.band .grow {
+  flex-basis: 100%;
+  min-height: 85px;
+  margin: 8px 0 10px;
+  padding-bottom: 7px;
+  background: linear-gradient(currentColor, currentColor) bottom / 0 3px no-repeat;
+}
+/* текст правят: под ним появляется линия */
+.band .grow:focus-within {
+  background-size: 100% 3px;
+}
+.band .grow::after,
+.band .grow::before,
+.band .grow textarea {
+  max-height: 156px;
+  padding: 0;
+  font: 600 21px/26px var(--text);
+}
+.band .grow textarea::placeholder {
+  color: transparent;
+}
+.rec .qa:not(.has) .grow::before {
+  content: 'Говори…';
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+#vw {
+  flex: 0 0 100%;
+  height: 30px;
+  margin: 0 0 14px;
+}
+.band:not(.rec) #vw {
+  display: none;
+}
+.band.busy #vt {
+  visibility: hidden;
+}
+.band .btn {
+  height: 48px;
+  padding: 0 8px;
+  font-weight: 600;
+}
+.band #qb {
+  flex: 0 0 min(128px, 40%);
+}
+.band.rec #qb {
+  background: var(--on);
+  color: var(--bad);
+}
+/* текста ещё нет: кнопка уже на своём месте, но отправлять нечего */
+.band:not(.blind:is(.rec, .busy)) .qa:not(.has) #qb {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: inherit;
+}
+#vt {
+  flex: 0 0 min(104px, 32%);
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.band #vx {
+  width: 48px;
+  height: 48px;
+  margin: 0 -11px 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+}
+#vx svg {
+  width: 26px;
+  height: 26px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #vw {
+    display: none;
+  }
 }
 /* #qs — ход работы и ошибки, #qh — подсказка, пока пишешь */
 #qs:empty,
@@ -2156,6 +2258,12 @@ html.held .ov {
     padding: 10px 14px;
     background: var(--bg);
     box-shadow: 0 0 0 1.5px var(--line);
+  }
+  /* полоса диктовки раскрывается поверх дня и не сдвигает страницу */
+  .cmd.band {
+    --bx: 20px;
+    align-self: flex-start;
+    margin: 0 0 -400px;
   }
   .tools {
     position: static;

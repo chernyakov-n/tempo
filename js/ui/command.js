@@ -1,31 +1,32 @@
 // Строка команды: растёт вместе с текстом, чтобы всё надиктованное было видно, и сжимается, когда пусто.
 import { $ } from '../core/common.js';
 
-const box = $('#qa'),
+const bar = $('#cmd'),
+  box = $('#qa'),
   field = $('#qi'),
   grow = $('#qg'),
   ONE_LINE = 50;
 let wide = false,
-  dictating = false,
+  voice = '',
+  status = '',
   motion = null;
 
-function fit() {
-  const from = box.offsetHeight;
+function fit(from = bar.offsetHeight) {
   motion?.cancel();
   motion = null;
   // невидимый двойник текста задаёт высоту поля, см. .grow в app.css
   grow.setAttribute('data-t', field.value);
   box.classList.toggle('has', !!field.value.trim());
   if (!field.value) wide = false;
-  else if (!wide && !dictating) {
+  else if (!wide && !voice) {
     // не влезло в одну строку: текст занимает всю ширину, кнопки уходят под него
     box.classList.toggle('wide', false);
     wide = grow.offsetHeight > ONE_LINE;
   }
-  box.classList.toggle('wide', wide || dictating);
-  const to = box.offsetHeight;
+  box.classList.toggle('wide', wide && !voice);
+  const to = bar.offsetHeight;
   if (Math.abs(to - from) > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-    motion = box.animate(
+    motion = bar.animate(
       [
         { height: from + 'px', overflow: 'clip' },
         { height: to + 'px', overflow: 'clip' },
@@ -35,25 +36,34 @@ function fit() {
 }
 export function setCommand(text) {
   field.value = text;
-  fit();
+  if (!text && voice) setVoice(''); // фраза ушла, полоса больше не нужна
+  else fit();
   field.scrollTop = field.scrollHeight;
 }
-/* пока идёт диктовка, поле сразу открыто на несколько строк и микрофон не прыгает */
-export function setDictating(on) {
-  if (dictating === on) return;
-  dictating = on;
-  if (!on) wide = false;
-  box.classList.toggle('rec', on);
-  fit();
+/* диктовка: строка превращается в полосу. rec — идёт запись, busy — расшифровка, done — текст можно проверить,
+   поправить и отправить, '' — обычная строка. text — что написать сверху полосы */
+export const voiceMode = () => voice;
+export function setVoice(next, text) {
+  const from = bar.offsetHeight,
+    line = $('#qs');
+  if (text !== undefined) line.textContent = status = text;
+  else if (!next && line.textContent === status) line.textContent = '';
+  voice = next;
+  if (next) wide = false;
+  bar.classList.toggle('band', !!next);
+  for (const name of ['rec', 'busy']) bar.classList.toggle(name, next === name);
+  $('#vt').textContent = next === 'rec' ? 'Стоп' : 'Ещё';
+  // на компьютере полоса лежит поверх дня: закрываем без движения (NaN), иначе страница подпрыгнет
+  fit(!next && matchMedia('(min-width: 900px)').matches ? NaN : from);
   field.scrollTop = field.scrollHeight;
 }
-field.addEventListener('input', fit);
+field.addEventListener('input', () => fit());
 field.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
   e.preventDefault();
   box.requestSubmit();
 });
-window.addEventListener('resize', fit);
+window.addEventListener('resize', () => fit());
 /* строка команды стоит внизу экрана. Поднимаем её, только когда в ней открыта клавиатура: оттяжка страницы
    пальцем тоже меняет visualViewport, и раньше из-за этого панель уезжала вверх вместе с вкладками */
 const screen = window.visualViewport,

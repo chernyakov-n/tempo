@@ -3,65 +3,99 @@ import { localRun } from './local.js';
 import { $ } from '../core/common.js';
 import { nativeBridge, notifyNative } from '../data/store.js';
 import { agentEnabled, voiceKey } from './groq.js';
-import { setCommand, setDictating } from '../ui/command.js';
+import { setCommand, setVoice, voiceMode } from '../ui/command.js';
+import { toast, hideToast } from '../ui/dialogs.js';
+import { onViewChange } from '../ui/navigation.js';
 import { startMeter, stopMeter, feedLevel, meterStream } from './meter.js';
 
 /* голос: Whisper по ключу OpenAI, иначе встроенное распознавание */
 let rec = null,
   mr = null,
-  chunks = [],
-  srec = null;
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  srec = null,
+  take = 0, // номер записи: текст отменённой или уже отправленной в поле не возвращается
+  blind = false, // Whisper: слова появятся только после остановки
+  sendAfter = false, // «Отправить» нажали до расшифровки
+  vbase = '',
+  vmute = false, // iPhone ещё пришлёт текст записи, которая уже не нужна
+  again = false; // микрофон нажали, пока прошлая запись закрывается
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition,
+  ready = () => (agentEnabled() ? 'Проверь и отправь' : 'Проверь текст'),
+  DEAF = 'Ничего не расслышал, попробуй ещё раз.',
+  said = () => $('#qi').value.trim(),
+  decoding = () => (sendAfter ? 'Расшифровываю и отправлю…' : 'Расшифровываю…');
 function micUI() {
   renderCommandBar();
   $('#mic').hidden =
     !nativeBridge && !(voiceKey() && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) && !SR;
 }
-/* open — поле остаётся раскрытым, пока запись расшифровывается */
-function micOn(on, open = on) {
-  $('#mic').classList.toggle('on', on);
-  setDictating(open);
-  if (on) startMeter();
-  else stopMeter();
+function begin(kind, whisper) {
+  rec = kind;
+  blind = whisper;
+  sendAfter = false;
+  $('#cmd').classList.toggle('blind', blind);
+  startMeter();
+  setVoice('rec', 'Слушаю');
 }
-let vbase = '',
-  vmute = false;
+/* запись закончилась. note — что пошло не так */
+function finish(note) {
+  const send = sendAfter && !note;
+  rec = null;
+  sendAfter = false;
+  stopMeter();
+  setVoice(said() ? 'done' : '', note || (said() ? ready() : ''));
+  if (send) submit();
+}
+/* закончить запись и не ждать её текста */
+function drop() {
+  take++;
+  again = sendAfter = false;
+  if (rec === 'native') vmute = true;
+  stopVoice();
+  if (rec !== 'native') rec = srec = null;
+  stopMeter();
+}
+function cancel() {
+  const text = said();
+  drop();
+  setCommand('');
+  setVoice('', '');
+  if (text)
+    toast('Текст стёрт', () => {
+      setCommand(text);
+      setVoice('done', ready());
+    });
+}
 window.__voice = (ev, t) => {
   if (ev === 'level') {
-    if (rec === 'native') feedLevel(t);
+    if (rec === 'native' && !vmute) feedLevel(t);
     return;
   }
   if (vmute) {
     if (ev === 'final' || ev === 'error') {
       vmute = false;
       rec = null;
-      micOn(false);
+      if (again) {
+        again = false;
+        toggleVoice();
+      }
     }
     return;
   }
-  const putItem = () => {
+  if (rec !== 'native') return; // запись уже закончена
+  const put = () => {
     if (t) setCommand([vbase, t].filter(Boolean).join(' '));
   };
-  if (ev === 'partial') {
-    putItem();
-    return;
-  }
-  if (ev === 'busy') {
-    micOn(false, true);
-    $('#qs').textContent = 'Расшифровываю…';
-    return;
-  }
-  rec = null;
-  micOn(false);
-  if (ev === 'final') {
-    putItem();
-    $('#qs').textContent = t
-      ? 'Готово. Нажми «' + $('#qb').textContent + '».'
-      : 'Ничего не расслышал, попробуй ещё раз.';
-  } else $('#qs').textContent = t;
+  if (ev === 'partial') put();
+  else if (ev === 'busy') {
+    stopMeter();
+    setVoice('busy', decoding());
+  } else if (ev === 'final') {
+    put();
+    finish(t ? '' : DEAF);
+  } else finish(t);
 };
 /* Chrome на компьютере умеет распознавать и мерить громкость сразу. Safari и телефоны могут
-   отдать микрофон только кому-то одному, поэтому там кружок просто дышит */
+   отдать микрофон только кому-то одному, поэтому там след голоса просто дышит */
 async function hearLevel() {
   const session = srec;
   if (!navigator.mediaDevices?.getUserMedia || !window.chrome) return;
@@ -83,40 +117,49 @@ function stopVoice() {
       srec.stop();
     } catch (e) {}
 }
-$('#mic').addEventListener('click', async () => {
-  if (rec) {
-    stopVoice();
+async function toggleVoice() {
+  hideToast(); // «Текст стёрт» от прошлой записи лёг бы поверх новой
+  if (vmute) {
+    again = true;
+    setVoice('busy', 'Секунду…');
     return;
   }
-  const key = voiceKey();
+  if (rec) {
+    stopVoice();
+    // последние слова iPhone присылает чуть позже
+    if (rec === 'native') {
+      stopMeter();
+      setVoice('busy', 'Дописываю…');
+    }
+    return;
+  }
+  const key = voiceKey(),
+    mine = ++take;
+  vbase = said();
   if (nativeBridge) {
-    rec = 'native';
-    vbase = $('#qi').value.trim();
-    micOn(true);
-    $('#qs').textContent = 'Говори… нажми ещё раз, чтобы закончить.';
+    begin('native', !!key);
     notifyNative({ t: 'voice', on: true, key });
     return;
   }
   if (key && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
     try {
-      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
-      chunks = [];
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true }),
+        chunks = [];
       mr = new MediaRecorder(st);
-      rec = 'whisper';
-      micOn(true);
+      begin('whisper', true);
       meterStream(st);
-      $('#qs').textContent = 'Говори… нажми ещё раз, чтобы закончить.';
       mr.ondataavailable = (ev) => {
         if (ev.data.size) chunks.push(ev.data);
       };
       mr.onstop = async () => {
         st.getTracks().forEach((t) => t.stop());
+        if (mine !== take) return;
         rec = null;
-        micOn(false, true);
+        stopMeter();
+        setVoice('busy', decoding());
         const type = mr.mimeType || 'audio/mp4',
           blob = new Blob(chunks, { type }),
           ext = type.includes('webm') ? 'webm' : type.includes('ogg') ? 'ogg' : 'm4a';
-        $('#qs').textContent = 'Whisper расшифровывает…';
         try {
           const fd = new FormData();
           fd.append('file', blob, 'voice.' + ext);
@@ -137,22 +180,17 @@ $('#mic').addEventListener('click', async () => {
                   ? 'лимит Groq на сейчас исчерпан, попробуй через минуту'
                   : 'Whisper ответил ' + r.status,
             );
-          const j = await r.json();
-          const t = (j.text || '').trim();
-          setCommand([$('#qi').value.trim(), t].filter(Boolean).join(' '));
-          $('#qs').textContent = t
-            ? 'Готово. Нажми «' + $('#qb').textContent + '».'
-            : 'Ничего не расслышал, попробуй ещё раз.';
+          const t = ((await r.json()).text || '').trim();
+          if (mine !== take) return;
+          if (t) setCommand([said(), t].filter(Boolean).join(' '));
+          finish(t ? '' : DEAF);
         } catch (err) {
-          $('#qs').textContent = 'Не получилось: ' + err.message;
+          if (mine === take) finish('Не получилось: ' + err.message);
         }
-        if (!rec) setDictating(false);
       };
       mr.start();
     } catch (err) {
-      rec = null;
-      micOn(false);
-      $('#qs').textContent = 'Нет доступа к микрофону. Разреши его в настройках браузера.';
+      finish('Нет доступа к микрофону. Разреши его в настройках браузера.');
     }
     return;
   }
@@ -161,48 +199,71 @@ $('#mic').addEventListener('click', async () => {
     srec.lang = 'ru-RU';
     srec.interimResults = true;
     srec.continuous = true;
-    const base = $('#qi').value;
-    let fin = '';
+    let fin = '',
+      fail = '';
     srec.onresult = (ev) => {
+      if (mine !== take) return;
       let tmp = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const r = ev.results[i];
         if (r.isFinal) fin += r[0].transcript;
         else tmp += r[0].transcript;
       }
-      setCommand([base, fin + tmp].filter(Boolean).join(' '));
+      setCommand([vbase, (fin + tmp).trim()].filter(Boolean).join(' '));
     };
     srec.onend = () => {
-      rec = null;
+      if (mine !== take) return;
       srec = null;
-      micOn(false);
-      $('#qs').textContent = 'Готово. Нажми «' + $('#qb').textContent + '».';
+      finish(fail);
     };
     srec.onerror = (ev) => {
-      $('#qs').textContent =
-        ev.error === 'not-allowed' ? 'Микрофон не разрешён.' : 'Распознавание остановилось: ' + ev.error;
+      fail =
+        ev.error === 'not-allowed'
+          ? 'Микрофон не разрешён.'
+          : ev.error === 'no-speech'
+            ? DEAF
+            : 'Распознавание остановилось: ' + ev.error;
     };
     try {
       srec.start();
-      rec = 'sr';
-      micOn(true);
+      begin('sr', false);
       hearLevel();
-      $('#qs').textContent = 'Слушаю… нажми ещё раз, чтобы закончить.';
     } catch (e) {
       rec = null;
     }
   }
+}
+$('#mic').addEventListener('click', toggleVoice);
+$('#vt').addEventListener('click', toggleVoice);
+$('#vx').addEventListener('click', cancel);
+/* ушли в раздел, где строки команды нет: запись закрываем, набранное остаётся */
+onViewChange(() => {
+  if (!voiceMode() || !$('#qa').hidden) return;
+  drop();
+  setVoice('', '');
 });
 
-$('#qa').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const nv = rec === 'native';
-  if (rec) stopVoice();
-  const text = $('#qi').value.trim();
+function submit() {
+  if (again) return;
+  // слов ещё не видно: сначала расшифровка, потом отправка
+  if ((rec && blind) || voiceMode() === 'busy') {
+    sendAfter = true;
+    if (voiceMode() === 'rec') stopVoice();
+    else setVoice('busy', decoding());
+    return;
+  }
+  const text = said();
   if (!text) return;
-  vmute = nv;
+  if (rec) {
+    drop();
+    setVoice('done', ready());
+  }
   if (agentEnabled()) runAgent(text);
   else localRun(text);
+}
+$('#qa').addEventListener('submit', (e) => {
+  e.preventDefault();
+  submit();
 });
 
 export { micUI };

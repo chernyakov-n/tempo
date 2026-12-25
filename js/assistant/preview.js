@@ -16,7 +16,7 @@ import { agentContext, validatePlan } from './plan.js';
 import { kindName } from '../core/kinds.js';
 import { isVac, mine, todo, cap } from '../core/schedule.js';
 import { show, close, toast, onClose } from '../ui/dialogs.js';
-import { setCommand } from '../ui/command.js';
+import { setCommand, voiceMode } from '../ui/command.js';
 import { track } from '../core/projects.js';
 import { who } from '../core/people.js';
 import { render, view, onViewChange } from '../ui/navigation.js';
@@ -310,7 +310,8 @@ $('#aov').addEventListener('click', (e) => {
   if (e.target === $('#aov') && !preview?.edited) close();
 });
 // постоянная подсказка в #qh, ход работы и ошибки в #qs
-const idle = () => ($('#qs').textContent = '');
+// в полосе диктовки #qs занят её состоянием
+const idle = () => voiceMode() || ($('#qs').textContent = '');
 const QH = $('#qh').textContent,
   qhint = () =>
     view === 'money'
@@ -328,7 +329,7 @@ function renderCommandBar(keepHint) {
 }
 onClose(cancelPlan);
 // подсказка своя для задач и для денег; пока идёт запись или агент думает, его строку не трогаем
-onViewChange(() => renderCommandBar(agentBusy || $('#qa').classList.contains('rec')));
+onViewChange(() => renderCommandBar(agentBusy));
 const plain = (t) => {
   setCommand('');
   $('#qs').textContent = 'Проверь, что я подставил, и сохрани.';
@@ -343,11 +344,12 @@ $('#qs').addEventListener('click', (e) => {
   $('#qs').textContent = 'Впиши имя и сумму, фраза осталась в «За что».';
   openDebt(null, { n: text });
 });
+const lock = (on) => ($('#qb').disabled = $('#vt').disabled = $('#vx').disabled = $('#qi').readOnly = on);
 async function runAgent(text) {
   if (agentBusy) return;
   agentBusy = true;
   const money = view === 'money';
-  $('#qb').disabled = $('#qi').readOnly = true;
+  lock(true);
   $('#qs').textContent = 'Думаю…';
   try {
     // в облако заказчики не уходят
@@ -367,7 +369,7 @@ async function runAgent(text) {
         : '. <button type="button" class="lnk" data-plain>Записать как новую задачу</button>');
   }
   agentBusy = false;
-  $('#qb').disabled = $('#qi').readOnly = false;
+  lock(false);
 }
 
 export { renderCommandBar, runAgent, plain, applyPlan, showPlan };

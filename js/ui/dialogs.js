@@ -15,10 +15,14 @@ function toast(t, fn, ms = fn ? 4000 : 2500) {
   clearTimeout(tm);
   tm = setTimeout(() => $('#toast').classList.remove('on'), ms);
 }
+function hideToast() {
+  undo = null;
+  clearTimeout(tm);
+  $('#toast').classList.remove('on');
+}
 $('#tu').addEventListener('click', () => {
   if (undo) undo();
-  undo = null;
-  $('#toast').classList.remove('on');
+  hideToast();
 });
 /* на телефоне клавиатура сама не выскакивает, чтобы не толкать окно, пока оно выезжает */
 const focusPC = (s) => {
@@ -98,4 +102,4 @@ if (visible) {
   document.addEventListener('focusout', () => requestAnimationFrame(() => fitKeyboard()));
 }
 
-export { toast, onClose, show, focusPC, close, undo };
+export { toast, hideToast, onClose, show, focusPC, close, undo };

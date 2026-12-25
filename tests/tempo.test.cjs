@@ -11,6 +11,7 @@ async function app({
   data = empty(),
   clipboard,
   bridge,
+  cfg,
   page = {},
   // сколько миллисекунд прошло с полудня: тест двигает часы сам
   tick = { ms: 0 },
@@ -64,7 +65,7 @@ async function app({
     }
   }
   const context = {
-    window: { addEventListener: noop, webkit: bridge && { messageHandlers: { tempo: bridge } } },
+    window: { addEventListener: noop, __tempoCfg: cfg, webkit: bridge && { messageHandlers: { tempo: bridge } } },
     location: { hash: '', ...page },
     navigator: { clipboard },
     crypto: require('node:crypto').webcrypto,
@@ -411,22 +412,31 @@ test('Список правок можно исправить до сохран�
   a.putItem('one', { t: '<img src=x>', p: 'a' });
   assert.ok(!a.editorHtml({ op: 'update', id: 'one', p: {}, sa: [], sd: [] }).includes('<img'));
 });
-test('Диктовка раскрывает строку команды, Enter отправляет', async () => {
-  const sent = [],
-    a = await app({ bridge: { postMessage: (m) => sent.push(m) } }),
-    field = a.$('#qi'),
-    box = a.$('#qa'),
-    classes = new Set();
-  box.classList.toggle = (name, on) => (on ? classes.add(name) : classes.delete(name));
+test('Диктовка: полоса ведёт от записи к проверке, Enter отправляет', async () => {
+  const { a, sent, field, modes, status } = await dictation(),
+    box = a.$('#qa');
   await a.$('#mic').events.click();
-  assert.deepEqual([...classes].sort(), ['rec', 'wide']);
+  assert.deepEqual([modes(), status()], ['band rec', 'Слушаю']);
   a.window.__voice('partial', 'перенеси монтаж на пятницу');
   assert.equal(field.value, 'перенеси монтаж на пятницу');
+  await a.$('#vt').events.click();
+  assert.deepEqual([modes(), sent.at(-1).on], ['band busy', false]);
   a.window.__voice('final', 'перенеси монтаж на пятницу и закрой смету');
   assert.equal(field.value, 'перенеси монтаж на пятницу и закрой смету');
-  assert.ok(!classes.has('rec'));
+  assert.deepEqual([modes(), status(), a.$('#vt').textContent], ['band', 'Проверь текст', 'Ещё']);
+  a.window.__voice('partial', 'лишнее');
+  assert.equal(field.value, 'перенеси монтаж на пятницу и закрой смету');
+  // «Ещё» дописывает к сказанному, отправленная фраза закрывает полосу
+  await a.$('#vt').events.click();
+  a.window.__voice('final', 'и созвон на вторник');
+  assert.equal(field.value, 'перенеси монтаж на пятницу и закрой смету и созвон на вторник');
   a.setCommand('');
-  assert.equal(classes.size, 0);
+  assert.deepEqual([modes(), status()], ['', '']);
+  // ничего не расслышал: полоса закрывается и говорит почему
+  await a.$('#mic').events.click();
+  a.window.__voice('final', '');
+  assert.equal(modes(), '');
+  assert.match(status(), /не расслышал/);
   // Enter отправляет, Shift+Enter переносит строку
   let submits = 0,
     prevented = 0;
@@ -438,7 +448,70 @@ test('Диктовка раскрывает строку команды, Enter �
   key({});
   assert.deepEqual([submits, prevented], [1, 1]);
 });
-test('Громкость голоса: тишина не двигает кружок, громче — больше', async () => {
+/* приложение на iPhone с выдуманным микрофоном */
+async function dictation(more) {
+  const sent = [],
+    a = await app({ bridge: { postMessage: (m) => sent.push(m) }, ...more }),
+    classes = new Set();
+  a.$('#cmd').classList.toggle = (name, on) => (on ? classes.add(name) : classes.delete(name));
+  return {
+    a,
+    sent,
+    field: a.$('#qi'),
+    modes: () => [...classes].sort().join(' '),
+    status: () => a.$('#qs').textContent,
+  };
+}
+test('Диктовка: крестик стирает, опоздавший текст не возвращается, новая запись ждёт прошлую', async () => {
+  const { a, sent, field, modes } = await dictation();
+  await a.$('#mic').events.click();
+  a.window.__voice('partial', 'не то');
+  a.$('#vx').events.click();
+  assert.deepEqual([field.value, modes(), sent.at(-1).on], ['', '', false]);
+  assert.equal(a.$('#tt').textContent, 'Текст стёрт');
+  // сразу нажал микрофон: старая запись ещё закрывается
+  const starts = () => sent.filter((m) => m.t === 'voice' && m.on).length;
+  await a.$('#mic').events.click();
+  assert.equal(starts(), 1);
+  a.$('#tu').events.click(); // тост прошлой записи уже убран
+  assert.equal(field.value, '');
+  a.window.__voice('final', 'не то');
+  assert.deepEqual([field.value, modes(), starts()], ['', 'band rec', 2]);
+  a.window.__voice('final', 'то');
+  assert.equal(field.value, 'то');
+  // стёртое можно вернуть
+  a.$('#vx').events.click();
+  a.$('#tu').events.click();
+  assert.deepEqual([field.value, modes()], ['то', 'band']);
+});
+test('Диктовка: «Отправить» во время записи не ждёт, а с Whisper сначала расшифровывает', async () => {
+  const send = (a) => a.$('#qa').events.submit({ preventDefault() {} }),
+    live = await dictation();
+  await live.a.$('#mic').events.click();
+  send(live.a); // слов ещё нет: запись продолжается
+  assert.equal(live.modes(), 'band rec');
+  live.a.window.__voice('partial', 'купить свет');
+  send(live.a);
+  assert.deepEqual([live.field.value, live.modes()], ['', '']);
+  live.a.window.__voice('final', 'купить свет');
+  assert.equal(live.field.value, '');
+
+  const w = await dictation({ cfg: { token: '', oai: 'sk-' + 'x'.repeat(20) } });
+  await w.a.$('#mic').events.click();
+  assert.equal(w.modes(), 'band blind rec');
+  send(w.a);
+  assert.equal(w.sent.at(-1).on, false);
+  w.a.window.__voice('busy');
+  assert.equal(w.status(), 'Расшифровываю и отправлю…');
+  w.a.window.__voice('final', 'купить свет');
+  assert.equal(w.field.value, '');
+  assert.ok(!w.modes().includes('band'));
+});
+test('След голоса: столбик на каждое значение, громче — выше', async () => {
+  const a = await app();
+  assert.equal(a.traceLine([0, 1]), 'M0 13.5h4v3h-4zM8 0h4v30h-4z');
+});
+test('Громкость голоса: тишина не двигает след, громче — больше', async () => {
   const a = await app();
   for (let i = 0; i < 40; i++) a.loudness(-55);
   const [room, soft, normal, loud] = [-54, -42, -30, -16].map((db) => a.loudness(db));
