@@ -140,18 +140,22 @@ const at = (x) => [!isLate(x) && x.tm, num(x.h) && hr(num(x.h)) + ' ч'].filter(
 const quiet = ([id, x]) =>
   `<div class="row${x.done ? ' done' : ''}" style="${css(x)}" data-id="${esc(id)}"><button class="what" data-ed><b class="nm">${esc(projectsById[x.p]?.name || x.t)}</b><span class="tt">${[isLate(x) && 'с ' + shortDate(x.d), projectsById[x.p] && x.t].filter(Boolean).map(esc).join(' · ')}</span></button><span class="sh">${esc(who(x) || (life(x) && !x.done ? at(x) : num(x.f) ? span(num(x.f)) : ''))}</span>${check(x)}</div>`;
 
-/* пересекающиеся по времени дела делят высоту дорожки */
-function lanes(list) {
+/* пересекающиеся по времени дела делят высоту дорожки, а сама она растёт вместе с их числом (--n).
+   next — когда на той же высоте начнётся следующее дело */
+function lanes(list, last) {
   let clus = [],
     ends = [],
     end = -1;
-  const flush = () => {
-    clus.forEach((b) => (b.n = ends.length));
+  const flush = (next) => {
+    clus.forEach((b) => {
+      b.n = ends.length;
+      b.next = clus.find((o) => o.lane === b.lane && o.s >= b.e)?.s ?? next;
+    });
     clus = [];
     ends = [];
   };
   for (const b of list) {
-    if (b.s >= end) flush();
+    if (b.s >= end) flush(b.s);
     let c = ends.findIndex((e) => e <= b.s);
     if (c < 0) c = ends.length;
     ends[c] = b.e;
@@ -159,7 +163,7 @@ function lanes(list) {
     clus.push(b);
     end = Math.max(end, b.e);
   }
-  flush();
+  flush(last);
 }
 function track(rows, day) {
   const list = rows
@@ -170,13 +174,13 @@ function track(rows, day) {
     })
     .sort((a, b) => a.s - b.s);
   if (!list.length) return '';
-  lanes(list);
   const from = Math.min(600, Math.floor(list[0].s / 60) * 60),
     to = Math.max(1140, ...list.map((b) => Math.ceil(b.e / 60) * 60)),
     pct = (m) => (Math.min(1, Math.max(0, (m - from) / (to - from))) * 100).toFixed(2),
     d = new Date(),
     now = day === today ? d.getHours() * 60 + d.getMinutes() : null,
     side = (p) => (p < 5 ? '0' : p > 95 ? '-100%' : '-50%');
+  lanes(list, to);
   const step = Math.ceil((to - from) / 60 / 6) * 60;
   let marks = '';
   for (let m = from; m <= to; m += step)
@@ -184,12 +188,17 @@ function track(rows, day) {
       marks += `<span style="left:${pct(m)}%;--x:${side(+pct(m))}">${Math.floor(m / 60) % 24}</span>`;
   if (now !== null) marks += `<b style="left:${pct(now)}%;--x:${side(+pct(now))}">${fmt(now)}</b>`;
   const clips = list
-    .map(({ id, x, s, e, lane, n }) => {
-      const name = projectsById[x.p]?.name || x.t;
-      return `<button class="clip${x.done ? ' dn' : ''}" tabindex="-1" data-id="${esc(id)}" data-ed title="${esc(`${x.tm} ${name}: ${x.t}`)}" style="${css(x)};left:${pct(s)}%;width:${(pct(e) - pct(s)).toFixed(2)}%;top:${((lane / n) * 100).toFixed(2)}%;height:${(100 / n).toFixed(2)}%${n > 1 ? ';padding-bottom:2px' : ''}"><span>${esc(name)}</span></button>`;
+    .map(({ id, x, s, e, lane, n, next }) => {
+      const name = projectsById[x.p]?.name || x.t,
+        size = pct(e) - pct(s),
+        room = pct(next) - pct(e),
+        // в узкий кусок название не влезает и стоит справа от него, если там есть место
+        beside = size < 8 && room > size,
+        kind = (x.done ? ' dn' : '') + (n > 1 ? ' par' : '') + (beside ? ' sm' : '');
+      return `<button class="clip${kind}" tabindex="-1" data-id="${esc(id)}" data-ed title="${esc(`${x.tm} ${name}: ${x.t}`)}" style="${css(x)};left:${pct(s)}%;width:${size.toFixed(2)}%;top:${((lane / n) * 100).toFixed(2)}%;height:${(100 / n).toFixed(2)}%${n > 1 ? ';padding-bottom:2px' : ''}${beside ? `;--r:${Math.floor((room / size) * 100)}%` : ''}"><span>${esc(name)}</span></button>`;
     })
     .join('');
-  return `<div class="scale">${marks}</div><div class="clips">${clips}${now !== null ? `<i style="left:${pct(now)}%"></i>` : ''}</div>`;
+  return `<div class="scale">${marks}</div><div class="clips" style="--n:${Math.max(...list.map((b) => b.n))}">${clips}${now !== null ? `<i style="left:${pct(now)}%"></i>` : ''}</div>`;
 }
 /* широкий экран: четыре следующих дня столбиками, высота по часам */
 const nextDays = (day) =>

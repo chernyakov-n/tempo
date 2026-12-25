@@ -335,6 +335,16 @@ button {
   padding-bottom: 7px;
   background: linear-gradient(currentColor, currentColor) bottom / 0 3px no-repeat;
 }
+/* палец на полосе листает только её текст, а пока его правят, день позади стоит весь */
+.cmd.band,
+html:has(.band #qi:focus),
+.band .grow.still textarea {
+  touch-action: none;
+}
+.band .grow textarea {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
 /* текст правят: под ним появляется линия */
 .band .grow:focus-within {
   background-size: 100% 3px;
@@ -548,7 +558,7 @@ main.settling > * {
 }
 .clips {
   position: relative;
-  height: 38px;
+  height: max(38px, var(--n, 1) * 14px);
   background: var(--panel);
 }
 .clip {
@@ -2314,7 +2324,7 @@ html.held .ov {
     padding-bottom: 28px;
   }
   .clips {
-    height: 54px;
+    height: max(54px, var(--n, 1) * 30px);
   }
   .clip span {
     display: block;
@@ -2330,6 +2340,19 @@ html.held .ov {
   .clip {
     display: flex;
     align-items: flex-start;
+  }
+  .clip.par span {
+    padding-block: 4px;
+  }
+  /* --r — сколько места до следующего дела */
+  .clip.sm {
+    overflow: visible;
+  }
+  .clip.sm span {
+    position: absolute;
+    left: 100%;
+    max-width: var(--r);
+    color: var(--ink);
   }
   .two {
     padding: 0 var(--px);

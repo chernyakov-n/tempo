@@ -24,6 +24,8 @@ function fit(from = bar.offsetHeight) {
     wide = grow.offsetHeight > ONE_LINE;
   }
   box.classList.toggle('wide', wide && !voice);
+  // короткий текст листать некуда: палец на нём не должен двигать страницу
+  grow.classList.toggle('still', field.scrollHeight <= field.clientHeight + 1);
   const to = bar.offsetHeight;
   if (Math.abs(to - from) > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches)
     motion = bar.animate(

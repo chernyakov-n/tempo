@@ -1258,16 +1258,22 @@ test('На дорожке дня и в неделе видны проекты', 
   const data = empty();
   data.projects = { a: { name: 'Кофейня', c: '#b9a6ee', st: 'active', u: 1 } };
   const task = (t, tm, h) => ({ t, p: 'a', d: '2027-01-11', tm, h, w: 'me', k: 'work', u: 1 });
-  data.items = { i1: task('Туториал', '10:00', 2), i2: task('Звонок', '11:00', 0.5) };
+  data.items = { i1: task('Туториал', '10:00', 2), i2: task('Звонок', '11:00', 0.5), i3: task('Отчёт', '18:30', 0.5) };
   const a = await app({ data });
   a.renderDay('2027-01-11');
   const track = a.$('#track').innerHTML;
-  assert.equal(track.match(/<span>Кофейня<\/span>/g).length, 2);
+  assert.equal(track.match(/<span>Кофейня<\/span>/g).length, 3);
   // дела пересекаются по времени и делят высоту
   assert.equal(track.match(/height:50\.00%/g).length, 2);
   assert.match(track, /<b style="[^"]*">12:00<\/b>/);
+  // на каждую параллельную задачу дорожка становится выше, у короткой название стоит рядом
+  assert.match(track, /class="clips" style="--n:2"/);
+  assert.equal(track.match(/class="clip par"/g).length, 1);
+  assert.match(track, /class="clip par sm"[^>]*--r:\d{3,}%/);
+  // справа места нет (конец дня): название остаётся внутри
+  assert.match(track, /class="clip"[^>]*18:30/);
   a.renderCalendar('week', a.parseDay('2027-01-11'));
-  // один раз над двумя задачами дня
+  // один раз над всеми задачами дня
   assert.equal(a.$('#grid').innerHTML.match(/class="pr"[^>]*>Кофейня</g).length, 1);
   // прежний пастельный цвет показывается ярким, в данных он прежний
   assert.ok(track.includes('--c:#c7b2ff') && !track.includes('#b9a6ee'));
