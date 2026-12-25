@@ -1546,6 +1546,7 @@ test('Свайп: соседний день едет рядом, дуга бол
   assert.equal(a.$('#dh').textContent, 'Понедельник, 11');
   assert.equal(main.style.transform, 'translateX(-194px)');
   up();
+  assert.match(main.style.transition, /^transform 240ms cubic-bezier\(0\.2, 0\.[789]/); // взмах подхватывает скорость пальца
   a.wait();
   assert.deepEqual([a.day, a.$('#dh').textContent, next.removed, main.style.transform], ['2027-01-12', 'Вторник, 12', true, '']);
   // назад по дуге, как ведёт большой палец
@@ -1557,6 +1558,7 @@ test('Свайп: соседний день едет рядом, дуга бол
   swipe([100, 400], [130, 400], [150, 400]);
   t += 200;
   up();
+  assert.match(main.style.transition, /^transform 400ms cubic-bezier\(0\.2, 0\.30/); // отпустили без скорости: едет мягко
   a.wait();
   swipe([100, 400], [200, 400], [350, 400]);
   up('pointercancel');

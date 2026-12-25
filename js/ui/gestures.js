@@ -88,7 +88,7 @@ document.addEventListener(
 /* ---------- свайп: соседняя страница едет рядом с текущей, как в листалках самого телефона */
 const START = 6, // px: дальше уже видно, вбок ведут или вниз
   GAP = 16, // просвет между страницами
-  SETTLE = 260; // мс, за которые страница доезжает
+  SETTLE = 400; // мс, за которые страница доезжает; после резкого взмаха быстрее
 let swipe = null, // палец ведёт страницу
   settling = null; // страница доезжает сама: вызов сразу ставит её на место
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -110,7 +110,14 @@ export function onSwipe(el, can, peek, done) {
     s.dx = dx;
     el.style.transform = `translateX(${dx}px)`;
   };
-  const settle = (s, dir) => {
+  /* speed — с какой скоростью (px/мс) палец отпустил страницу: с неё она и доезжает, без рывка */
+  const settle = (s, dir, speed = 0) => {
+    const to = -dir * (el.offsetWidth + GAP),
+      way = Math.abs(to - s.dx) || 1,
+      pull = Math.max(0, speed * Math.sign(to - s.dx)),
+      ms = Math.round(Math.max(240, Math.min(SETTLE, (4 * way) / (pull || 1e-3)))),
+      // наклон кривой в начале равен скорости пальца; медленно отпущенная страница всё же трогается сразу
+      lift = Math.max(1.5, Math.min(4.5, (pull * ms) / way));
     let timer = 0;
     swipe = null;
     settling = () => {
@@ -124,9 +131,9 @@ export function onSwipe(el, can, peek, done) {
     if (calm()) return settling();
     // содержимое касаний не ловит: новое придётся на сам el и не потеряется, когда страница сменится
     el.classList.add('settling');
-    el.style.transition = `transform ${SETTLE}ms cubic-bezier(0.22, 0.8, 0.3, 1)`;
-    el.style.transform = `translateX(${-dir * (el.offsetWidth + GAP)}px)`;
-    timer = setTimeout(settling, SETTLE + 20);
+    el.style.transition = `transform ${ms}ms cubic-bezier(0.2, ${(lift * 0.2).toFixed(2)}, 0.36, 1)`;
+    el.style.transform = `translateX(${to}px)`;
+    timer = setTimeout(settling, ms + 20);
   };
   document.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary) return; // второй палец листанию не мешает
@@ -152,7 +159,8 @@ export function onSwipe(el, can, peek, done) {
       s.x += Math.sign(dx) * START; // страница трогается с места, а не прыгает к пальцу
       stopHold();
     }
-    if (ms > 0) s.v = (e.clientX - s.px) / ms;
+    // скорость сглажена: последнее касание перед отпусканием часто короче остальных
+    if (ms > 0) s.v = s.v * 0.4 + ((e.clientX - s.px) / ms) * 0.6;
     s.px = e.clientX;
     s.at = e.timeStamp;
     drag(s, e.clientX - s.x);
@@ -171,7 +179,7 @@ export function onSwipe(el, can, peek, done) {
     const speed = e.timeStamp - s.at > 80 ? 0 : s.v,
       reach = s.dx + speed * 200,
       far = Math.abs(reach) > el.offsetWidth * 0.33 && reach * s.dx > 0;
-    settle(s, cancelled || !far ? 0 : s.dx < 0 ? 1 : -1);
+    settle(s, cancelled || !far ? 0 : s.dx < 0 ? 1 : -1, speed);
   };
   document.addEventListener('pointerup', (e) => drop(e, false));
   document.addEventListener('pointercancel', (e) => drop(e, true));
