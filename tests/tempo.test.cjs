@@ -1856,8 +1856,106 @@ test('Облачный разговор: Claude потоком, ошибки, з
     assert.deepEqual(free.body.answer, good);
     assert.equal(free.body.model, 'gpt-oss-120b');
   }
+  // раздумья съели ответ: второй заход короче
+  const efforts = [];
+  const short = await talk(() => assert.fail(), {
+    env: {},
+    ai: async (m, o) => {
+      efforts.push(o.reasoning_effort);
+      return { choices: [efforts.length === 1 ? { finish_reason: 'length', message: {} } : { message: { content: JSON.stringify(good) } }] };
+    },
+  });
+  assert.deepEqual([short.body.answer, efforts], [good, ['medium', 'low']]);
   for (const bad of [undefined, [], [{ role: 'assistant', content: 'x' }], [...messages, ...messages, ...messages], [{ role: 'user', content: '' }]])
     assert.equal((await talk(() => assert.fail(), { body: { mode: 'chat', messages: bad } })).status, 400);
+});
+test('Облачный разговор: Gemini, очередь моделей и запасная от Cloudflare', async () => {
+  const worker = (await import('../cloud/worker.js')).default,
+    KEY = 'k'.repeat(48),
+    GOOGLE = 'AQ.' + 'g'.repeat(40),
+    real = globalThis.fetch,
+    good = chatAnswer({ say: 'Да' }),
+    messages = ['Привет', 'Слушаю', 'Перенеси смету'].map((content, i) => ({ role: i % 2 ? 'assistant' : 'user', content }));
+  const reply = (parts, finishReason = 'STOP') =>
+    new Response([...parts.map((p) => ({ candidates: [{ content: { parts: [p] } }] })), { candidates: [{ finishReason }], usageMetadata: { totalTokenCount: 9 } }].map((e) => `data: ${JSON.stringify(e)}\r\n\r\n`).join(''));
+  const yes = () => { const t = JSON.stringify(good); return reply([{ text: 'мысли', thought: true }, { text: t.slice(0, 9) }, { text: t.slice(9) }]); };
+  const fail = (status, more) => new Response(JSON.stringify({ error: { message: '', ...more } }), { status });
+  const daily = () => fail(429, { details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] });
+  const talk = async (google, env = {}) => {
+    const asked = [];
+    let spare = 0;
+    globalThis.fetch = async (url, req) => (asked.push([/models\/([^:]+)/.exec(url)?.[1], url, req, JSON.parse(req.body)]), google(asked.length));
+    try {
+      const r = await worker.fetch(
+        new Request('https://a.workers.dev/', { method: 'POST', headers: { Authorization: 'Bearer ' + KEY }, body: JSON.stringify({ mode: 'chat', messages }) }),
+        { AGENT_KEY: KEY, GEMINI_API_KEY: GOOGLE, AI: { run: async () => (spare++, { choices: [{ message: { content: JSON.stringify(good) } }] }) }, ...env },
+      );
+      const body = await r.json();
+      return { asked, spare, names: asked.map((x) => x[0]), body };
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  const ok = await talk(yes);
+  assert.deepEqual([ok.body.answer, ok.body.model, ok.body.instead, ok.spare], [good, 'gemini-helium', undefined, 0]);
+  const [, url, req, sent] = ok.asked[0];
+  assert.equal(req.headers['x-goog-api-key'], GOOGLE);
+  assert.ok(!url.includes(GOOGLE) && !JSON.stringify(ok.body).includes(GOOGLE));
+  assert.deepEqual(sent.contents.map((c) => c.role), ['user', 'model', 'user']);
+  assert.equal(sent.generationConfig.responseFormat.text.schema.type, 'object');
+  // лимит у каждой модели свой
+  const next = await talk((n) => (n === 1 ? daily() : yes()));
+  assert.deepEqual([next.body.model, next.body.instead], ['gemini-4-hydrogen', { model: 'gemini-helium', why: 'limit' }]);
+  const none = await talk((n) => (n === 1 ? fail(503) : n === 2 ? reply([{ text: '{"say' }], 'MAX_TOKENS') : daily()));
+  assert.deepEqual([none.names, none.body.model, none.body.instead.why], [['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash'], 'gpt-oss-120b', 'busy']);
+  // негодный ключ и чужая страна: остальных не дёргаем
+  for (const [bad, why] of [
+    [() => fail(400, { details: [{ reason: 'API_KEY_INVALID' }] }), 'key'],
+    [() => fail(400, { message: 'User location is not supported for the API use.' }), 'place'],
+  ]) {
+    const r = await talk(bad);
+    assert.deepEqual([r.asked.length, r.body.model, r.body.instead.why], [1, 'gpt-oss-120b', why]);
+  }
+  // первая думала сто секунд: вторая отвечает короче, а не сдаёмся сразу
+  const clock = Date.now;
+  let late = 0;
+  Date.now = () => clock() + late;
+  try {
+    const slow = await talk((n) => (n === 1 ? ((late = 100000), Promise.reject(new DOMException('', 'TimeoutError'))) : yes()));
+    assert.deepEqual([slow.body.model, slow.body.instead.why, slow.asked.map((x) => x[3].generationConfig.thinkingConfig.thinkingLevel)], ['gemini-4-hydrogen', 'busy', ['medium', 'low']]);
+  } finally {
+    Date.now = clock;
+  }
+  // не ответил никто: называем то, что пройдёт быстрее
+  const spent = { AI: { run: async () => { throw Error('3036: daily free allocation') } } },
+    why = async (r) => (await talk(r, spent)).body.error;
+  assert.deepEqual([await why(daily), await why(() => fail(503)), await why(() => fail(401))], ['limit', 'busy', 'gemini']);
+  // схема не подошла: та же модель, форма словами
+  const plain = await talk((n) => (n === 1 ? fail(400, { message: 'schema is too complex' }) : yes()));
+  assert.deepEqual([plain.names, plain.body.instead], [['gemini-helium', 'gemini-helium'], undefined]);
+  assert.ok(!plain.asked[1][3].generationConfig.responseFormat);
+  const off = await talk(() => assert.fail('ключа нет'), { GEMINI_API_KEY: 'off' });
+  assert.equal(off.body.model, 'gpt-oss-120b');
+  const kind = async (env) =>
+    (await (await worker.fetch(new Request('https://a.workers.dev/', { headers: { Authorization: 'Bearer ' + KEY } }), { AGENT_KEY: KEY, ...env })).json()).chat;
+  assert.deepEqual([await kind({ GEMINI_API_KEY: GOOGLE }), await kind({ GEMINI_API_KEY: 'off' })], ['gemini', 'free']);
+});
+test('Разговор с агентом: под ответом видно, какая модель отвечала', async () => {
+  const from = [
+    { model: 'gemini-helium' },
+    { model: 'gemini-3.8-flash', instead: { model: 'gemini-helium', why: 'limit' } },
+    { model: 'gpt-oss-120b', instead: { model: 'gemini-helium', why: '<b>' } },
+  ];
+  let n = 0;
+  const { a, html } = await chatApp(() => {}, {
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({ mode: 'chat', answer: chatAnswer({ say: 'Ок' }), ...from[n++] }) }),
+  });
+  for (const t of ['раз', 'два', 'три']) await a.sendChat(t);
+  assert.deepEqual([...html().matchAll(/class="by">([^<]*)</g)].map((m) => m[1]), [
+    'Gemini Helium',
+    'Gemini 3.8 Flash. Gemini Helium: на сегодня кончился лимит',
+    'GPT-OSS (Cloudflare). Gemini Helium: не справилась с ответом',
+  ]);
 });
 test('Схема разговора подходит Claude: у каждого объекта закрытый список обязательных полей', async () => {
   const { CHATSCH, CHAT } = await import('../js/assistant/prompt.js');
@@ -1865,7 +1963,8 @@ test('Схема разговора подходит Claude: у каждого �
     if (!v || typeof v !== 'object') return;
     if (v.type === 'object') {
       assert.equal(v.additionalProperties, false);
-      assert.deepEqual([...v.required].sort(), Object.keys(v.properties).sort());
+      // у правки обязательно только действие: лишние поля раздували ответ до обрыва
+      assert.deepEqual([...v.required].sort(), v.properties.op ? { create: ['day', 'hours', 'op', 'title'] }[v.properties.op.enum[0]] || ['op', 'ref'] : Object.keys(v.properties).sort());
     }
     assert.ok(!('nullable' in v) && !('oneOf' in v) && !('maxItems' in v));
     Object.values(v).forEach(walk);
@@ -1896,4 +1995,32 @@ test('Разговор с агентом: новый проект с выдум�
   assert.equal(a.projectsById[made.p].name, 'Пекарня');
   assert.equal(a.activeItems.a.p, 'p');
   assert.ok(!Object.values(a.activeItems).some((x) => x.t === 'Чужое'));
+});
+test('Раскладка после модели: дни не выходят за предел, сроки целы, просьбу про одну задачу не трогаем', async () => {
+  const data = empty();
+  const put = (k, d, h, o = {}) => (data.items[k] = { t: k, w: 'me', k: 'work', d, h, o: 1, ...o });
+  put('meet', '2027-01-13', 3, { k: 'meet', tm: '12:00' });
+  put('a', '2027-01-11', 6, { due: '2027-01-15' });
+  put('b', '2027-01-11', 6, { due: '2027-01-13', tm: '10:00' });
+  put('c', '2027-01-11', 5, { due: '2027-01-15' });
+  put('d', '2027-01-08', 4, { due: '2027-01-15' });
+  put('late', '2027-01-08', 30, { due: '2027-01-15' });
+  const a = await app({ data });
+  const to = (id, d, p = {}) => ({ op: 'update', id, p: { d, ...p }, np: null, note: null, sa: [], sd: [], on: true });
+  const wish = [to('a', '2027-01-13'), to('b', '2027-01-13'), to('c', '2027-01-13'), to('d', '2027-01-13'), to('d', '2027-01-13', { w: 'Рома' }), to('a', '2027-01-15')];
+  const { acts, moved } = a.fit(wish.slice(0, 5));
+  const at = Object.fromEntries(acts.map((x) => [x.id, x.p.d ?? data.items[x.id].d]));
+  assert.ok(moved > 0);
+  assert.equal(acts.filter((x) => x.id === 'd').length, 1, 'две правки одной задачи слиты');
+  assert.equal(acts.find((x) => x.id === 'd').p.w, 'Рома');
+  for (const w of a.forecast(acts).days) assert.ok(w.now <= w.cap.m, w.d + ' ' + w.now);
+  assert.ok((at.b ?? data.items.b.d) <= '2027-01-13');
+  assert.ok(Object.values(at).every((d) => d <= '2027-01-13'), 'не дальше последнего дня варианта');
+  assert.equal(wish[0].p.d, '2027-01-13', 'ответ модели не портим');
+  // названный пользователем день остаётся, даже если он переполнен
+  const one = a.fit([to('late', '2027-01-13')]);
+  assert.deepEqual([one.moved, one.acts[0].p.d], [0, '2027-01-13']);
+  // то, что не влезает никуда, остаётся на месте и видно в предупреждении
+  const huge = a.fit([...wish.slice(0, 4), to('late', '2027-01-12')]);
+  assert.match(a.forecast(huge.acts).warnings.join(), /предел 10 ч/);
 });

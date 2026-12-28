@@ -1,7 +1,7 @@
 // Облачная часть агента «Темпа»: пароль → модель Cloudflare → JSON с правками.
 // Ничего не хранит и не пишет в журнал. Сами правки проверяет и показывает приложение.
 import { MODES } from '../js/assistant/prompt.js';
-import { chat, claudeKey, goodHistory } from './chat.js';
+import { chat, claudeKey, geminiKey, goodHistory } from './chat.js';
 
 const MODEL = '@cf/openai/gpt-oss-120b';
 const MAX = 80000, // символов во всём запросе
@@ -87,7 +87,7 @@ export default {
     if (!env.AGENT_KEY) return fail('setup', 503);
     const key = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
     if (!(await same(key, env.AGENT_KEY))) return fail('key', 401);
-    if (request.method === 'GET') return send({ ok: true, chat: claudeKey(env) ? 'claude' : 'free' });
+    if (request.method === 'GET') return send({ ok: true, chat: claudeKey(env) ? 'claude' : geminiKey(env) ? 'gemini' : 'free' });
     if (request.method !== 'POST') return fail('method', 405);
 
     const raw = await request.text();

@@ -2197,6 +2197,13 @@ html.held .ov {
   gap: 18px;
   padding-top: 18px;
 }
+.by {
+  margin: 0 0 -14px;
+  padding: 0 var(--px);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mute);
+}
 .say {
   margin: 0;
   padding: 0 var(--px);

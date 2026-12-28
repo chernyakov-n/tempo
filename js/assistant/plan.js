@@ -181,11 +181,63 @@ function validatePlan(o, c, text) {
   return { reply: agStr(o.reply) || '', acts, lost };
 }
 
-/* снимок для вкладки «Агент»: ещё заказчики и то, что пользователь рассказал о себе в настройках. Долгов и заметок нет */
+/* снимок для вкладки «Агент»: задачи уже лежат под своими днями, свободные часы посчитаны — слабая модель сама
+   путает дни недели и складывает с ошибками. Здесь есть заказчики и рассказ о себе из настроек, долгов и заметок нет */
 function chatContext() {
-  const c = agentContext(),
-    about = (planMeta.about || '').trim();
-  return { ...c, body: (about ? `О пользователе:\n${about}\n` : '') + c.body };
+  const { pr, tr, now } = agentContext(),
+    about = (planMeta.about || '').trim(),
+    at = (d) => `${d} ${shortWeekdays[parseDay(d).getDay()]}`,
+    name = (id) => {
+      const p = Object.keys(pr).find((k) => pr[k] === id);
+      return p ? `${projectsById[id].name} (${p})` : projectsById[id]?.name || '';
+    },
+    open = Object.entries(tr)
+      .map(([k, id]) => [k, activeItems[id]])
+      .filter(([, x]) => !x.done),
+    row = ([k, x]) =>
+      '  ' +
+      [
+        k,
+        x.t,
+        name(x.p),
+        x.tm,
+        num(x.h) ? num(x.h) + ' ч' : 'без оценки',
+        num(x.f) && `ушло ${num(x.f)} ч`,
+        dueOf(x) && 'срок ' + at(dueOf(x)),
+        kindOf(x) !== 'work' && KINDS[kindOf(x)],
+        who(x) && 'делает ' + who(x),
+        x.s?.length && 'подпункты: ' + x.s.map((z, i) => `${i + 1}. ${z.t}${z.done ? ' (готово)' : ''}`).join('; '),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    group = (title, list) => (list.length ? [title, ...list.map(row)] : []),
+    days = [];
+  for (let i = 0; i < 30; i++) {
+    const d = iso(add(parseDay(today), i)),
+      c = cap(d),
+      l = num(load(d)),
+      free = Math.round((c.m - l) * 10) / 10;
+    days.push(
+      ...[`${at(d)}: ` + (isVac(d) ? 'отпуск' : `занято ${l} ч, норма ${c.n}, предел ${c.m}, ${free < 0 ? 'перебор ' + -free : 'свободно ' + free} ч`)],
+      ...open.filter(([, x]) => x.d === d).map(row),
+    );
+  }
+  const last = iso(add(parseDay(today), 29));
+  return {
+    pr,
+    tr,
+    now,
+    body: [
+      ...(about ? ['О пользователе:', about] : []),
+      'Проекты:',
+      ...Object.entries(pr).map(([k, id]) => `  ${k} · ${projectsById[id].name}${projectsById[id].client ? ' · заказчик ' + projectsById[id].client : ''}`),
+      ...group('Хвосты: день прошёл, «сделано» не отмечено:', open.filter(([, x]) => x.d && x.d < today)),
+      'Календарь, под каждым днём его задачи:',
+      ...days,
+      ...group('Без дня:', open.filter(([, x]) => !x.d)),
+      ...group('Позже:', open.filter(([, x]) => x.d > last)),
+    ].join('\n'),
+  };
 }
 
 export { agentContext, chatContext, validatePlan };

@@ -8,7 +8,9 @@ import { toast } from '../ui/dialogs.js';
 import { onViewChange, registerView, render, view } from '../ui/navigation.js';
 import { cloudLink, requestChat } from './cloud.js';
 import { cloudEnabled } from './groq.js';
+import { keyUI } from '../features/settings.js';
 import { chatContext, validatePlan } from './plan.js';
+import { fit } from './fit.js';
 import { commitTasks, doneText, forecast, showPlan, taskKit, taskView } from './preview.js';
 
 /* log — что на экране, turns — переписка для модели слово в слово, ctx — последний снимок графика, который она видела.
@@ -31,9 +33,19 @@ const STARTERS = [
 ];
 
 /* ---------- ответ модели: берём только то, что умеем показать */
-/* номера t1 и p1 нужны только для правок, в словах их быть не должно */
+/* номера t1 и p1 нужны только для правок, в словах вместо них названия */
+const NAMED = { t: (id) => activeItems[id]?.t, p: (id) => projectsById[id]?.name };
 const line = (v, max) =>
-  typeof v === 'string' ? v.replace(/\s*\((?:задача |проект )?[tp]\d+\)/g, '').trim().slice(0, max) : '';
+  typeof v !== 'string'
+    ? ''
+    : v
+        .replace(/\s*\((?:задача |проект )?[tp]\d+\)/g, '')
+        .replace(/\b([tp])\d+\b/g, (ref, kind) => {
+          const name = NAMED[kind](chat.ctx?.[kind + 'r']?.[ref]);
+          return name ? `«${name}»` : ref;
+        })
+        .trim()
+        .slice(0, max);
 const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 const letters = (v) =>
   list(v, 6)
@@ -64,6 +76,28 @@ function clean(a) {
       .filter(Boolean),
   };
 }
+
+/* ---------- кто ответил */
+/* gemini-3.8-flash → Gemini 3.8 Flash, claude-opus-5-6 → Claude Opus 5.6 */
+const modelName = (id) =>
+  /^gpt-oss/.test(id)
+    ? 'GPT-OSS (Cloudflare)'
+    : String(id)
+        .replace(/(\d)-(?=\d)/g, '$1.')
+        .split('-')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+const WHY = {
+  limit: 'на сегодня кончился лимит',
+  busy: 'сейчас перегружена',
+  key: 'не подходит ключ',
+  place: 'не работает в этой стране',
+};
+const signature = ({ model, instead }) =>
+  !model
+    ? ''
+    : modelName(model) +
+      (instead?.model ? `. ${modelName(instead.model)}: ${WHY[instead.why] || 'не справилась с ответом'}` : '');
 
 /* ---------- отправка */
 /* реплики, на которые ещё нет ответа: после обрыва связи их может накопиться несколько */
@@ -96,10 +130,9 @@ async function ask() {
     if (mine !== round) return;
     if (!r.answer) throw new Error('облачную программу нужно обновить');
     chat.turns = [...turns, { role: 'assistant', content: JSON.stringify(r.answer) }];
-    chat.log.push(clean(r.answer));
     chat.ctx = { pr: c.pr, tr: c.tr, body: c.body };
+    chat.log.push({ ...clean(r.answer), by: signature(r) });
     chat.note = '';
-    chat.model = r.model;
     save();
   } catch (e) {
     if (mine !== round) return;
@@ -124,7 +157,10 @@ const last = () => {
   return m?.role === 'agent' ? m : null;
 };
 /* правки сверяем с графиком при каждой отрисовке: на карточке всегда то, что изменится на самом деле */
-const actsOf = (o) => validatePlan({ ops: o.ops }, chat.ctx);
+const actsOf = (o) => {
+  const { acts, lost } = validatePlan({ ops: o.ops }, chat.ctx);
+  return { ...fit(acts), lost };
+};
 function commit(entry, i, acts) {
   const { n, back } = commitTasks(acts);
   entry.done = { i, n };
@@ -169,7 +205,7 @@ function option(o, i, live, k) {
   const pl = actsOf(o),
     f = forecast(pl.acts),
     n = pl.acts.length;
-  return `<section class="opt"><header><h3>${esc(o.title)}</h3>${o.best ? '<span class="tag">советую</span>' : ''}</header>${o.price ? `<p class="price">${esc(o.price)}</p>` : ''}<div class="strips">${byDay(pl.acts).map(strip).join('')}</div>${f.days.length ? `<div class="hrs">${f.days.map(hoursBar).join('')}</div>` : ''}${f.warnings.map((w) => `<p class="warn">${esc(w)}</p>`).join('')}${pl.lost && n ? '<p class="warn">Часть правок не распознал, проверь список.</p>' : ''}${
+  return `<section class="opt"><header><h3>${esc(o.title)}</h3>${o.best ? '<span class="tag">советую</span>' : ''}</header>${o.price ? `<p class="price">${esc(o.price)}</p>` : ''}<div class="strips">${byDay(pl.acts).map(strip).join('')}</div>${pl.moved ? `<p class="same">Приложение переставило задач: ${pl.moved}, чтобы дни не вышли за предел.</p>` : ''}${f.days.length ? `<div class="hrs">${f.days.map(hoursBar).join('')}</div>` : ''}${f.warnings.map((w) => `<p class="warn">${esc(w)}</p>`).join('')}${pl.lost && n ? '<p class="warn">Часть правок не распознал, проверь список.</p>' : ''}${
     n
       ? `<div class="oa"><button type="button" class="btn main" data-take="${i}"${live ? '' : ' disabled'}>Внести</button><button type="button" class="btn" data-tune="${i}"${live ? '' : ' disabled'}>Поправить</button></div>`
       : `<p class="same">${pl.lost ? 'Правки этого варианта не разобрал. Попроси агента повторить.' : 'В графике ничего не меняется.'}</p>`
@@ -191,24 +227,17 @@ function entry(m, k) {
   if (m.role === 'user') return `<p class="me">${esc(m.text)}</p>`;
   const now = m === last(),
     open = now && !m.done && chat.ctx;
-  return `<article class="ag"${now ? ' id="lastAnswer"' : ''}>${m.say ? `<p class="say">${esc(m.say)}</p>` : ''}${open ? m.options.map((o, i) => option(o, i, !busy, k)).join('') : past(m) + mail(m.options[m.done?.i]?.letters, `${k}.${m.done?.i}`)}${mail(m.letters, `${k}.all`)}${now && !m.done && m.quick.length ? `<div class="chips">${m.quick.map((q) => `<button type="button" class="chip" data-say="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}</article>`;
+  return `<article class="ag"${now ? ' id="lastAnswer"' : ''}>${m.by ? `<p class="by">${esc(m.by)}</p>` : ''}${m.say ? `<p class="say">${esc(m.say)}</p>` : ''}${open ? m.options.map((o, i) => option(o, i, !busy, k)).join('') : past(m) + mail(m.options[m.done?.i]?.letters, `${k}.${m.done?.i}`)}${mail(m.letters, `${k}.all`)}${now && !m.done && m.quick.length ? `<div class="chips">${m.quick.map((q) => `<button type="button" class="chip" data-say="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}</article>`;
 }
 
 /* ---------- экран */
 let shown = '';
-const NAMES = [
-  [/opus/, 'Claude Opus'],
-  [/sonnet/, 'Claude Sonnet'],
-  [/claude/, 'Claude'],
-  [/gpt-oss/, 'Бесплатная модель'],
-];
 function renderChat() {
   const ready = cloudEnabled(),
     empty = !chat.log.length;
-  $('#chn').hidden = $('#chm').hidden = empty;
-  $('#chm').textContent = NAMES.find(([re]) => re.test(chat.model || ''))?.[1] || '';
+  $('#chn').hidden = empty;
   const html = !ready
-    ? '<p class="fin">Агент не подключён</p><p class="lead">Вставь ссылку агента в настройках: шестерёнка сверху, поле «Ссылка агента или ключ».</p>'
+    ? '<p class="fin">Агент не подключён</p><p class="lead">На каждом устройстве ссылку агента вставляют один раз. Нажми «Подключить», вставь её в поле, где стоит курсор, и сохрани.</p><div class="chips"><button type="button" class="btn main" data-connect>Подключить</button></div>'
     : empty
       ? `<p class="fin">Рассказывай, что происходит</p><p class="lead">Задачи, переносы, срывы, новый заказ. Предложу варианты и покажу, чего каждый стоит. В график попадёт только то, что ты внесёшь сам.</p><div class="chips">${STARTERS.map((q) => `<button type="button" class="chip" data-say="${esc(q)}">${esc(q)}</button>`).join('')}</div>`
       : chat.log.map(entry).join('') +
@@ -247,6 +276,13 @@ async function copy(text, button) {
 $('#chat').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.connect !== undefined) {
+    // галочка «без API» закрывает поле ссылки: снимаем её сами
+    $('#gear').click();
+    $('#noApi').checked = false;
+    keyUI();
+    return $('#sw').focus();
+  }
   const { take, tune, say, again, revert: back, copy: which } = b.dataset;
   if (say !== undefined) return sendChat(say);
   if (again !== undefined) return ask();

@@ -1,15 +1,14 @@
 import { $, today, iso, add, parseDay, num, hr } from '../core/common.js';
 import { activeItems, projectsById } from '../data/store.js';
-import { cap, load, mine, todo, horizon, isVac, weekend, WORK_TO } from '../core/schedule.js';
+import { cap, load, todo, horizon, isVac, weekend, WORK_TO } from '../core/schedule.js';
 import { dueOf } from '../core/kinds.js';
 import { setCommand } from '../ui/command.js';
 import { showPlan, plain } from './preview.js';
 import { parse } from './parse.js';
+import { movable } from './fit.js';
 
 const change = (id, p) => ({ op: 'update', id, p, sa: [], sd: [], on: true });
 
-/* что можно двигать: своё, не начатое сейчас. Встречи назначены с людьми, съёмки и личное в mine() не входят */
-const movable = (x) => !x.done && !x.run && mine(x) && x.k !== 'meet' && projectsById[x.p]?.st !== 'lead';
 /* сколько часов сегодняшней нормы уже не успеть: рабочий день идёт к концу */
 const gone = () => {
   const now = new Date();

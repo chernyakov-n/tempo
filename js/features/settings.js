@@ -21,7 +21,7 @@ import { render } from '../ui/navigation.js';
 
 /* настройки */
 let originalPlan;
-function keyUI() {
+export function keyUI() {
   $('#sw').disabled = $('#noApi').checked;
 }
 $('#noApi').addEventListener('change', keyUI);
@@ -126,7 +126,8 @@ $('#stest').addEventListener('click', async () => {
       const { chat } = await checkCloud(cloud);
       $('#sst').textContent +=
         ' Облако на связи, агент готов.' +
-        (chat === 'claude' ? ' Разговор ведёт Claude.' : chat ? ' Разговор ведёт бесплатная модель.' : ' Вкладке «Агент» нужно обновить программу.');
+        ({ claude: ' Разговор ведёт Claude.', gemini: ' Разговор ведёт Gemini.', free: ' Разговор ведёт бесплатная модель Cloudflare.' }[chat] ||
+          ' Вкладке «Агент» нужно обновить программу.');
     } catch (e) {
       $('#sst').textContent += ' Облако: ' + e.message + '.';
     }

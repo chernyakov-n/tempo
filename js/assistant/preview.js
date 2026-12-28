@@ -107,7 +107,8 @@ function workloadWarnings(acts) {
       if (isVac(d)) return `${agDay(d)} — это отпуск`;
       const l = load(d, S),
         c = cap(d, S);
-      return l > c.m ? `${agDay(d)}: выйдет ${hr(l)} ч, предел ${hr(c.m)} ч` : '';
+      // прошедший день уже не перегрузить, а отданное другому часов не добавляет
+      return d >= today && l > load(d) && l > c.m ? `${agDay(d)}: выйдет ${hr(l)} ч, предел ${hr(c.m)} ч` : '';
     })
     .filter(Boolean);
 }

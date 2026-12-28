@@ -11,10 +11,11 @@ const REASONS = {
   limit: 'бесплатный лимит на сегодня исчерпан, обновится в 03:00 по Минску',
   busy: 'модель сейчас перегружена, попробуй через минуту',
   large: 'слишком много текста, раздели команду',
-  long: 'ответ не поместился, раздели команду на две',
+  long: 'ответ не поместился, раздели на две части',
   unclear: 'модель ответила непонятно, попробуй ещё раз',
   request: 'облачную программу нужно обновить',
   claude: 'ключ Claude не подходит, проверь его в настройке облака',
+  gemini: 'ключ Gemini не подходит, проверь его в настройке облака',
   credit: 'на счёте Claude API закончились деньги',
   refusal: 'модель отказалась отвечать, скажи иначе',
 };
@@ -50,4 +51,4 @@ export async function requestCloud(link, text, c, mode = 'tasks') {
 }
 /* разговор: облако ничего не хранит, поэтому каждый раз уходит вся переписка. Сам запрос не повторяем: он платный */
 export const requestChat = (link, messages) =>
-  call(link, { method: 'POST', body: JSON.stringify({ mode: 'chat', messages }) }, 240000, false);
+  call(link, { method: 'POST', body: JSON.stringify({ mode: 'chat', messages }) }, 300000, false);

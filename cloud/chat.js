@@ -1,11 +1,14 @@
-// Разговор во вкладке «Агент». С ключом Claude отвечает Claude, без него — бесплатная модель Cloudflare.
+// Разговор во вкладке «Агент». С ключом Claude отвечает Claude, с ключом Gemini — Gemini, без них и про запас — модель Cloudflare.
 import { CHAT, CHATSCH } from '../js/assistant/prompt.js';
 
 const CLAUDE = 'claude-opus-5-6',
+  // у каждой свой бесплатный лимит на день: кончился у первой, отвечает следующая
+  GEMINI = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash'],
   FREE = '@cf/openai/gpt-oss-120b';
 
 /* без ключа в секрете лежит off */
 export const claudeKey = (env) => (env.ANTHROPIC_API_KEY?.startsWith('sk-ant-') ? env.ANTHROPIC_API_KEY : '');
+export const geminiKey = (env) => (env.GEMINI_API_KEY?.length > 20 ? env.GEMINI_API_KEY : '');
 /* история приходит с телефона: чередуются пользователь и агент, последним говорит пользователь */
 export const goodHistory = (list) =>
   Array.isArray(list) &&
@@ -108,29 +111,98 @@ async function claude(key, messages) {
     throw e;
   }
 }
-async function free(env, messages) {
-  const run = (system, extra) =>
-    env.AI.run(FREE, {
-      messages: [{ role: 'system', content: system }, ...messages],
-      max_tokens: 8000,
-      temperature: 0.3,
-      reasoning_effort: 'medium',
-      ...extra,
-    });
-  const parse = (r) => {
-    const c = r?.choices?.[0];
-    if (c?.finish_reason === 'length') throw stop('long');
-    return read(c?.message?.content ?? r?.response, 'gpt-oss-120b', r?.usage);
-  };
+async function geminiFailure(r) {
+  const e = (await r.json().catch(() => null))?.error || {},
+    all = JSON.stringify(e);
+  if (r.status === 401 || r.status === 403 || /API_KEY/.test(all)) return stop('key');
+  if (/location is not supported/i.test(all)) return stop('place');
+  if (r.status === 429) return stop(/PerDay/i.test(all) ? 'limit' : 'busy');
+  return Object.assign(stop(r.status >= 500 ? 'busy' : 'model'), { schema: r.status === 400 });
+}
+async function geminiOnce(key, model, messages, signal, thinkingLevel, schema) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
+    method: 'POST',
+    signal,
+    headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: schema ? CHAT : CHAT + '\nСхема JSON: ' + JSON.stringify(CHATSCH) }] },
+      contents: messages.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })),
+      generationConfig: {
+        maxOutputTokens: 32000,
+        thinkingConfig: { thinkingLevel },
+        ...(schema ? { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: CHATSCH } } } : {}),
+      },
+    }),
+  });
+  if (!r.ok) throw await geminiFailure(r);
+  let text = '',
+    end = '',
+    usage;
+  for await (const e of events(r.body)) {
+    if (e.error) throw stop('busy');
+    if (e.promptFeedback?.blockReason) throw stop('refusal');
+    const c = e.candidates?.[0];
+    for (const p of c?.content?.parts || []) if (!p.thought) text += p.text || '';
+    end = c?.finishReason || end;
+    usage = e.usageMetadata || usage;
+  }
+  if (end === 'MAX_TOKENS') throw stop('long');
+  if (end !== 'STOP') throw stop(end ? 'refusal' : 'unclear');
+  return read(text, model, usage);
+}
+/* Модели по очереди. Не ответила ни одна — отвечает запасная от Cloudflare.
+   instead говорит приложению, кто должен был ответить и почему не ответил.
+   Телефон ждёт пять минут: первой даём сто секунд, следующим меньше и думают они короче, остаток — запасной */
+async function gemini(key, env, messages) {
+  const started = Date.now(),
+    passed = () => Date.now() - started;
+  let instead;
+  for (const model of GEMINI) {
+    if (passed() > 110000) break;
+    const late = passed() > 20000,
+      signal = AbortSignal.timeout(late ? 50000 : 100000),
+      once = (schema) => geminiOnce(key, model, messages, signal, late ? 'low' : 'medium', schema);
+    try {
+      return { ...(await once(true).catch((e) => (e.schema ? once(false) : Promise.reject(e)))), instead };
+    } catch (e) {
+      const why = e.why || 'busy';
+      instead ||= { model, why };
+      if (why === 'key' || why === 'place') break; // у остальных будет то же самое
+    }
+  }
   try {
-    return parse(
-      await run(CHAT, {
-        response_format: { type: 'json_schema', json_schema: { name: 'chat', strict: true, schema: CHATSCH } },
-      }),
-    );
+    return { ...(await free(env, messages)), instead };
   } catch (e) {
+    // у запасной тоже кончился лимит, а Gemini просто занята: через минуту она ответит, так и говорим
+    if (instead.why === 'limit') throw e;
+    throw stop(instead.why === 'key' ? 'gemini' : 'busy');
+  }
+}
+async function free(env, messages) {
+  const model = env.CHAT_MODEL || FREE;
+  /* effort — сколько думать, schema — просить форму ответа схемой или словами */
+  const run = async (effort, schema = true) => {
+    const r = await env.AI.run(model, {
+        messages: [{ role: 'system', content: schema ? CHAT : CHAT + '\nСхема JSON: ' + JSON.stringify(CHATSCH) }, ...messages],
+        max_tokens: 6000,
+        temperature: 0.3,
+        reasoning_effort: effort,
+        ...(schema
+          ? { response_format: { type: 'json_schema', json_schema: { name: 'chat', strict: true, schema: CHATSCH } } }
+          : {}),
+      }),
+      c = r?.choices?.[0];
+    if (c?.finish_reason === 'length') throw stop('long');
+    return read(c?.message?.content ?? r?.response, model.split('/').pop(), r?.usage);
+  };
+  // на большом плане раздумья съедают весь ответ за две минуты: сразу думаем коротко
+  const big = messages.some((m) => m.role === 'user' && m.content.length > 5000);
+  try {
+    return await run(big ? 'low' : 'medium');
+  } catch (e) {
+    if (e.why === 'long' && !big) return run('low');
     if (e.why ? e.why !== 'unclear' : !/5004|5006|invalid|schema/i.test(String(e.message))) throw e;
-    return parse(await run(CHAT + '\nСхема JSON: ' + JSON.stringify(CHATSCH)));
+    return run('low', false);
   }
 }
 
@@ -145,8 +217,13 @@ export function chat(env, messages, reason, headers) {
   const work = (async () => {
     let result;
     try {
-      const key = claudeKey(env);
-      result = key ? await claude(key, messages) : await free(env, messages);
+      const paid = claudeKey(env),
+        google = geminiKey(env);
+      result = paid
+        ? await claude(paid, messages)
+        : google
+          ? await gemini(google, env, messages)
+          : await free(env, messages);
     } catch (e) {
       result = { error: e.why || reason(e) || 'model' };
     }
