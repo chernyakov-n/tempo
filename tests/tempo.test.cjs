@@ -1872,3 +1872,28 @@ test('Схема разговора подходит Claude: у каждого �
   })(CHATSCH);
   assert.doesNotMatch(CHAT, /undefined|\$\{/);
 });
+test('Разговор с агентом: новый проект с выдуманным номером и служебные номера в тексте', async () => {
+  const { a, press, html } = await chatApp(() =>
+    chatAnswer({
+      say: 'Начни с монтажа (t1).',
+      options: [
+        {
+          title: 'Берём', price: '', best: true, letters: [],
+          ops: [
+            chatOp({ op: 'create', title: 'Ролик', project: 'p9', new_project: 'Пекарня', day: '2027-01-14', hours: 3 }),
+            chatOp({ op: 'create', title: 'Чужое', project: 'p9', day: '2027-01-14' }),
+            chatOp({ ref: 't1', project: '', day: '2027-01-14' }),
+          ],
+        },
+      ],
+    }),
+  );
+  await a.sendChat('Новый заказ');
+  assert.match(html(), /Начни с монтажа\./);
+  assert.match(html(), /Часть правок не распознал/);
+  press({ take: '0' });
+  const made = Object.values(a.activeItems).find((x) => x.t === 'Ролик');
+  assert.equal(a.projectsById[made.p].name, 'Пекарня');
+  assert.equal(a.activeItems.a.p, 'p');
+  assert.ok(!Object.values(a.activeItems).some((x) => x.t === 'Чужое'));
+});

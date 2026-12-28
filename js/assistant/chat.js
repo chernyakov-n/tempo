@@ -31,7 +31,9 @@ const STARTERS = [
 ];
 
 /* ---------- ответ модели: берём только то, что умеем показать */
-const line = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/* номера t1 и p1 нужны только для правок, в словах их быть не должно */
+const line = (v, max) =>
+  typeof v === 'string' ? v.replace(/\s*\((?:задача |проект )?[tp]\d+\)/g, '').trim().slice(0, max) : '';
 const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 const letters = (v) =>
   list(v, 6)

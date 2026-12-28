@@ -115,7 +115,9 @@ function validatePlan(o, c, text) {
       lost++;
       continue;
     }
-    if (r.project != null && (typeof r.project !== 'string' || !Object.hasOwn(c.pr, r.project))) {
+    // у нового проекта номера ещё нет: выдуманный моделью не мешает, если есть название
+    const known = typeof r.project === 'string' && Object.hasOwn(c.pr, r.project);
+    if (r.project != null && r.project !== '' && !known && !agStr(r.new_project)) {
       lost++;
       continue;
     }
@@ -157,7 +159,7 @@ function validatePlan(o, c, text) {
         set('p', f[0]);
         np = null;
       }
-    } else if (c.pr[r.project]) set('p', c.pr[r.project]);
+    } else if (known) set('p', c.pr[r.project]);
     const a = {
       op: r.op,
       id,
