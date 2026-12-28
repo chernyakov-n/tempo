@@ -2145,6 +2145,253 @@ html.held .ov {
   font-weight: 600;
 }
 
+/* ---------- разговор с агентом: реплики во всю ширину, варианты собраны из тех же полос, что и день */
+#v-agent {
+  padding-bottom: var(--kb, 0px);
+}
+#chn {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 0 12px;
+}
+#chat {
+  max-width: 860px;
+}
+#chat > .fin {
+  background: none;
+  padding-block: 12px 8px;
+}
+.lead {
+  margin: 0 0 20px;
+  padding: 0 var(--px);
+  max-width: 60ch;
+  font-size: 17px;
+  line-height: 24px;
+  color: var(--mute);
+}
+#chat .chips {
+  padding: 0 var(--px);
+}
+#chat .chip {
+  text-align: start;
+  padding-block: 8px;
+}
+.me {
+  margin: 28px 0 0;
+  padding: 14px var(--px) 16px;
+  background: var(--panel);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#chat > .me:first-child {
+  margin-top: 4px;
+}
+.me + .me {
+  margin-top: 3px;
+}
+.ag {
+  display: grid;
+  gap: 18px;
+  padding-top: 18px;
+}
+.say {
+  margin: 0;
+  padding: 0 var(--px);
+  max-width: 66ch;
+  font-size: 18px;
+  line-height: 26px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.opt header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--px) 11px;
+  background: var(--ink);
+  color: var(--bg);
+}
+.opt h3 {
+  font-size: 34px;
+  line-height: 32px;
+}
+.opt header .tag {
+  flex: none;
+  font-size: 16px;
+  line-height: 24px;
+}
+.price {
+  margin: 0;
+  padding: 12px var(--px) 14px;
+  background: var(--panel);
+  line-height: 22px;
+}
+.opt .strips {
+  --px: inherit;
+  margin-top: 3px;
+}
+.cs {
+  grid-template-columns: 62px minmax(0, 1fr);
+  min-height: 0;
+}
+.cs .when b {
+  text-transform: uppercase;
+}
+.cs .ex s {
+  opacity: 0.75;
+}
+.cs.rm .tt {
+  text-decoration: line-through;
+}
+.hrs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 12px 16px;
+  padding: 16px var(--px) 4px;
+}
+.hd b,
+.hd span {
+  display: block;
+  font-size: 15px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.hd .cl {
+  margin-top: 5px;
+  height: 6px;
+}
+.warn {
+  margin: 12px var(--px) 0;
+  padding: 10px 14px;
+  background: var(--over);
+  color: var(--on);
+  font-weight: 600;
+  line-height: 20px;
+}
+.same {
+  margin: 0;
+  padding: 12px var(--px);
+  color: var(--mute);
+}
+.oa {
+  display: flex;
+  gap: 8px;
+  padding: 16px var(--px) 6px;
+}
+.oa .btn {
+  min-height: 50px;
+  font-size: 17px;
+}
+.oa .main {
+  flex: 1;
+  max-width: 280px;
+}
+.was {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 46px;
+  padding: 8px var(--px);
+  background: var(--panel);
+  color: var(--mute);
+}
+.was + .was {
+  margin-top: -15px;
+}
+.was b {
+  font: 800 24px/26px var(--big);
+  text-transform: uppercase;
+}
+.was span {
+  grid-row: 2;
+  font-size: 15px;
+  line-height: 20px;
+}
+.was.on {
+  background: var(--ok);
+  color: var(--on);
+}
+.was .lnk {
+  grid-area: 1 / 2 / span 2;
+  min-height: 44px;
+  color: inherit;
+}
+.let {
+  margin: 0 var(--px);
+  padding: 6px 16px 14px;
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.lh {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.lh .lnk {
+  min-height: 44px;
+}
+.opt .let {
+  margin-top: 14px;
+}
+.let p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.think {
+  margin: 18px 0 0;
+  padding: 0 var(--px) 14px;
+  color: var(--mute);
+  background: linear-gradient(var(--ink), var(--ink)) 0 100% / 30% 3px no-repeat;
+  animation: think 1.6s ease-in-out infinite alternate;
+}
+@keyframes think {
+  to {
+    background-position: 100% 100%;
+  }
+}
+.oops {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 18px;
+  padding: 12px var(--px);
+  background: var(--bad);
+  color: var(--on);
+  font-weight: 600;
+}
+.oops p {
+  margin: 0;
+  flex: 1 1 200px;
+}
+.oops .btn {
+  box-shadow: inset 0 0 0 2px var(--on);
+}
+/* слова агента и письма можно выделить пальцем */
+.say,
+.let p {
+  -webkit-user-select: text;
+  user-select: text;
+}
+@media (prefers-reduced-motion: reduce) {
+  .think {
+    animation: none;
+    background-size: 100% 3px;
+  }
+}
+/* «План»: неделя или месяц */
+.cv {
+  margin: 0 var(--px) 16px;
+  max-width: 320px;
+}
+
 /* ---------- всплывающее сообщение */
 .toast {
   position: fixed;

@@ -1,11 +1,12 @@
 import { renderCommandBar, runAgent } from './preview.js';
 import { localRun } from './local.js';
+import { sendChat } from './chat.js';
 import { $ } from '../core/common.js';
 import { nativeBridge, notifyNative } from '../data/store.js';
 import { agentEnabled, voiceKey } from './groq.js';
 import { setCommand, setVoice, voiceMode } from '../ui/command.js';
 import { toast, hideToast } from '../ui/dialogs.js';
-import { onViewChange } from '../ui/navigation.js';
+import { onViewChange, view } from '../ui/navigation.js';
 import { startMeter, stopMeter, feedLevel, meterStream } from './meter.js';
 
 /* голос: Whisper по ключу OpenAI, иначе встроенное распознавание */
@@ -258,7 +259,8 @@ function submit() {
     drop();
     setVoice('done', ready());
   }
-  if (agentEnabled()) runAgent(text);
+  if (view === 'agent') sendChat(text);
+  else if (agentEnabled()) runAgent(text);
   else localRun(text);
 }
 $('#qa').addEventListener('submit', (e) => {

@@ -1,4 +1,4 @@
-import { shortWeekdays, parseDay, shortDate, esc, hr, num, $ } from '../core/common.js';
+import { shortWeekdays, parseDay, shortDate, esc, hr, num, today, $ } from '../core/common.js';
 import {
   activeItems,
   projectsById,
@@ -14,7 +14,7 @@ import {
 } from '../data/store.js';
 import { agentContext, validatePlan } from './plan.js';
 import { kindName } from '../core/kinds.js';
-import { isVac, mine, todo, cap } from '../core/schedule.js';
+import { isVac, load, cap } from '../core/schedule.js';
 import { show, close, toast, onClose } from '../ui/dialogs.js';
 import { setCommand, voiceMode } from '../ui/command.js';
 import { track } from '../core/projects.js';
@@ -74,33 +74,56 @@ function taskView(a) {
     editor: () => editorHtml(a),
   };
 }
-/* предупредить про отпуск и перегруз по итогам отмеченных правок */
-function workloadWarnings() {
+/* каким станет план, если внести отмеченные правки: S — задачи после них */
+function planAfter(acts) {
   const S = { ...activeItems },
-    ds = new Set();
-  preview.acts.forEach((a, i) => {
+    touched = new Set(), // дни, где меняются часы
+    fuller = new Set(), // дни, куда работы прибавилось
+    late = []; // задачи, которые встанут позже своего срока
+  acts.forEach((a, i) => {
     if (!a.on) return;
-    const k = a.id || 'new' + i;
+    const k = a.id || 'new' + i,
+      o = S[k];
+    if (o?.d) touched.add(o.d);
     if (a.op === 'delete') {
       delete S[k];
       return;
     }
-    const o = S[k] || { w: 'me', k: 'work' },
-      n = { ...o, ...a.p };
+    const was = o || { w: 'me', k: 'work' },
+      n = { ...was, ...a.p };
     S[k] = n;
-    if (n.d && !n.done && (!a.id || n.d !== o.d || num(n.h) > num(o.h) || n.w !== o.w)) ds.add(n.d);
+    if (n.d) touched.add(n.d);
+    if (n.d && !n.done && (!a.id || n.d !== was.d || num(n.h) > num(was.h) || n.w !== was.w)) fuller.add(n.d);
+    if (n.d && n.due && !n.done && n.d > n.due && !(was.d > was.due && n.d === was.d)) late.push(n);
   });
-  return [...ds]
+  return { S, touched, fuller, late };
+}
+/* предупредить про отпуск и перегруз */
+function workloadWarnings(acts) {
+  const { S, fuller } = planAfter(acts);
+  return [...fuller]
     .sort()
     .map((d) => {
       if (isVac(d)) return `${agDay(d)} — это отпуск`;
-      const l = Object.values(S)
-          .filter((x) => x.d === d && mine(x))
-          .reduce((s, x) => s + todo(x), 0),
-        c = cap(d);
+      const l = load(d, S),
+        c = cap(d, S);
       return l > c.m ? `${agDay(d)}: выйдет ${hr(l)} ч, предел ${hr(c.m)} ч` : '';
     })
     .filter(Boolean);
+}
+/* часы по дням до и после правок: их считает приложение, а не модель */
+function forecast(acts) {
+  const { S, touched, late } = planAfter(acts);
+  return {
+    days: [...touched]
+      .filter((d) => d >= today && load(d) !== load(d, S))
+      .sort()
+      .map((d) => ({ d, was: load(d), now: load(d, S), cap: cap(d, S) })),
+    warnings: [
+      ...workloadWarnings(acts),
+      ...late.map((x) => `«${x.t}» встанет на ${shortDate(x.d)}, позже срока ${shortDate(x.due)}`),
+    ],
+  };
 }
 const taskKit = {
   view: taskView,
@@ -156,7 +179,8 @@ function applyPlan() {
   idle();
   if (config.token) sync(true);
 }
-function applyTasks(acts) {
+/* внести правки. Вернёт, сколько внесено, и как всё вернуть */
+function commitTasks(acts) {
   const back = [],
     np = Object.create(null);
   let n = 0;
@@ -217,15 +241,20 @@ function applyTasks(acts) {
     const tr = track(x.p, x.done && !o.done);
     if (tr) back.push(tr.back);
   });
-  render();
-  toast(
-    n === 1 ? 'Готово, 1 правка' : 'Готово, правок: ' + n,
-    () => {
+  return {
+    n,
+    back() {
       back.reverse().forEach((f) => f());
       rebuild();
       render();
     },
-  );
+  };
+}
+const doneText = (n) => (n === 1 ? 'Готово, 1 правка' : 'Готово, правок: ' + n);
+function applyTasks(acts) {
+  const { n, back } = commitTasks(acts);
+  render();
+  toast(doneText(n), back);
 }
 const redraw = (i) => {
   const el = $(`#al [data-ar="${i}"]`);
@@ -299,7 +328,7 @@ $('#afm').addEventListener('submit', (e) => {
 /* отменил — фраза возвращается в поле, чтобы поправить */
 function cancelPlan() {
   if (!preview) return;
-  if (preview.acts.length && !$('#qi').value && preview.text !== 'Навести порядок')
+  if (preview.acts.length && !$('#qi').value && !preview.kit.quiet && preview.text !== 'Навести порядок')
     setCommand(preview.text);
   preview = null;
   idle();
@@ -314,16 +343,20 @@ $('#aov').addEventListener('click', (e) => {
 const idle = () => voiceMode() || ($('#qs').textContent = '');
 const QH = $('#qh').textContent,
   qhint = () =>
-    view === 'money'
+    view === 'agent'
+      ? 'Можно надиктовать всё подряд, как есть. Агент разберёт и предложит варианты.'
+      : view === 'money'
       ? 'Скажи: «Петя вернул сто долларов» или «взял в рентале свет на 300». Покажу записи, ты подтвердишь.'
       : agentEnabled()
         ? 'Скажи, что поменять: «перенеси смету на пятницу, монтаж отметь готовым». Покажу правки, ты подтвердишь.'
         : QH;
 function renderCommandBar(keepHint) {
-  $('#qb').textContent = agentEnabled() ? 'Отправить' : 'Разобрать';
+  $('#qb').textContent = agentEnabled() || view === 'agent' ? 'Отправить' : 'Разобрать';
   $('#qi').placeholder =
-    view === 'money' ? 'Кто вернул?' : agentEnabled() ? 'Что поменять?' : 'Задача или команда…';
-  $('#qi').setAttribute('aria-label', view === 'money' ? 'Долг или оплата словами' : 'Новая задача словами');
+    view === 'agent'
+      ? 'Что случилось?'
+      : view === 'money' ? 'Кто вернул?' : agentEnabled() ? 'Что поменять?' : 'Задача или команда…';
+  $('#qi').setAttribute('aria-label', view === 'agent' ? 'Сообщение агенту' : view === 'money' ? 'Долг или оплата словами' : 'Новая задача словами');
   $('#qh').textContent = qhint();
   if (!keepHint) idle();
 }
@@ -372,4 +405,4 @@ async function runAgent(text) {
   lock(false);
 }
 
-export { renderCommandBar, runAgent, plain, applyPlan, showPlan };
+export { renderCommandBar, runAgent, plain, applyPlan, showPlan, taskKit, taskView, commitTasks, doneText, forecast };

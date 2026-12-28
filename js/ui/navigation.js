@@ -17,8 +17,12 @@ let view = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'da
 let day = today,
   anc = parseDay(today),
   from = null,
-  calY = 0;
-const viewHooks = [];
+  calY = 0,
+  cal = view === 'month' ? 'month' : 'week'; // что показывает «План»: последнее выбранное
+const viewHooks = [],
+  extra = {}; // разделы, которые рисуют себя сами: они зависят от навигации, а не наоборот
+const registerView = (name, draw) => (extra[name] = draw),
+  isCal = (v) => v === 'week' || v === 'month';
 let shownView = view;
 function onViewChange(fn) {
   viewHooks.push(fn);
@@ -34,14 +38,21 @@ function render() {
   /* у дня, открытого из недели или месяца, горит та вкладка, откуда его открыли */
   if (view === 'day' && day === today) from = null;
   const act = view !== 'day' ? view : from || 'day';
+  if (isCal(view)) cal = view;
   document
     .querySelectorAll('.tabs [data-v]')
-    .forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === act));
+    .forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (isCal(act) ? 'plan' : act)));
+  document.querySelectorAll('.cv [data-v]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.v === view);
+    b.setAttribute('aria-pressed', b.dataset.v === view);
+  });
   $('#v-day').hidden = view !== 'day';
-  $('#v-cal').hidden = !['week', 'month'].includes(view);
+  $('#v-cal').hidden = !isCal(view);
+  $('#v-agent').hidden = view !== 'agent';
   $('#v-projects').hidden = view !== 'projects';
   $('#v-money').hidden = view !== 'money';
-  $('#foot').hidden = view === 'money';
+  $('#foot').hidden = view === 'money' || view === 'agent';
+  $('#add').hidden = view === 'agent';
   // словами про деньги понимает только агент, без него остаётся «+ Долг»
   $('#qa').hidden = $('#qs').hidden = $('#qh').hidden = view === 'money' && !agentEnabled();
   $('#add').title = view === 'money' ? 'Новый долг' : 'Новая задача';
@@ -62,6 +73,7 @@ function render() {
     } else renderDay(day);
   } else if (view === 'projects') renderProjects();
   else if (view === 'money') renderMoney();
+  else if (extra[view]) extra[view]();
   else renderCalendar(view, anc);
 }
 const updateTask = (id, nx, msg, prev) => {
@@ -99,13 +111,13 @@ document.addEventListener('click', (e) => {
   const t = e.target;
   const v = t.closest('[data-v]');
   if (v) {
-    const n = v.dataset.v,
+    const n = v.dataset.v === 'plan' ? (isCal(from) ? from : cal) : v.dataset.v,
       back = view === 'day' && from === n;
     if (n === 'day') day = today;
     from = null;
     if (n === view) render();
     else go(n);
-    if (back) scrollTo(0, calY);
+    scrollTo(0, back ? calY : 0);
     return;
   }
   const c = t.closest('[data-day]');
@@ -224,4 +236,4 @@ setInterval(() => {
     renderDay(day);
 }, 30000);
 
-export { render, day, updateTask, moveTask, showDay, view, onViewChange };
+export { render, day, updateTask, moveTask, showDay, view, onViewChange, registerView };

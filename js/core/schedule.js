@@ -6,33 +6,34 @@ const hasBreak = () => !!planMeta.vacFrom && planMeta.vacFrom <= planMeta.vacTo 
 const isVac = (d) => !!planMeta.vacFrom && d >= planMeta.vacFrom && d <= planMeta.vacTo;
 const horizon = () => (planMeta.horizon === 14 ? 14 : 7);
 const horizonEnd = () => iso(add(parseDay(today), horizon() - 1));
-const of = (d) =>
-  Object.entries(activeItems)
+/* items — чужой список вместо настоящего: так считается план, в который правки ещё не внесены */
+const of = (d, items = activeItems) =>
+  Object.entries(items)
     .filter(([, x]) => x.d === d)
     .sort((a, b) => (a[1].o || 0) - (b[1].o || 0));
 const weekend = (d) => [0, 6].includes(parseDay(d).getDay());
 /* личное посреди рабочего дня забирает эти часы у работы; вечер и выходные не трогаем */
 const WORK_FROM = 10,
   WORK_TO = 19;
-const away = (d) =>
+const away = (d, items) =>
   weekend(d) || isVac(d)
     ? 0
-    : of(d)
+    : of(d, items)
         .filter(([, x]) => life(x) && x.tm)
         .reduce((s, [, x]) => {
           const [h, m] = x.tm.split(':').map(Number),
             from = h + m / 60;
           return s + Math.max(0, Math.min(from + num(x.h), WORK_TO) - Math.max(from, WORK_FROM));
         }, 0);
-const cap = (d) => {
-  const s = of(d).filter(([, x]) => shooting(x));
+const cap = (d, items) => {
+  const s = of(d, items).filter(([, x]) => shooting(x));
   if (isVac(d)) return { n: 0, m: 0 };
   if (s.length) {
     const c = Math.min(...s.map(([, x]) => num(x.cap)));
     return { n: c, m: c + 3 };
   }
   if (weekend(d)) return { n: 0, m: 8 };
-  const a = away(d);
+  const a = away(d, items);
   return { n: Math.max(0, 6 - a), m: Math.max(0, 10 - a) };
 };
 /* моя работа в часах: съёмка занимает день иначе, личное в загрузку не идёт */
@@ -42,8 +43,8 @@ const life = (x) => !who(x) && x.k === 'life';
 const shooting = (x) => x.k === 'shoot' && !who(x);
 /* сколько ещё работать: оценка без уже потраченного времени */
 const todo = (x) => (x.done ? 0 : Math.max(0, num(x.h) - num(x.f)));
-const load = (d) =>
-  of(d)
+const load = (d, items) =>
+  of(d, items)
     .filter(([, x]) => mine(x))
     .reduce((s, [, x]) => s + todo(x), 0);
 /* что сказать о переносе: сразу видно отпуск, срок и перегруз нового дня */

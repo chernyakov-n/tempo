@@ -35,12 +35,18 @@ function openSettings() {
   $('#svfrom').value = planMeta.vacFrom || '';
   $('#svto').value = planMeta.vacTo || '';
   $('#shorizon').value = String(horizon());
+  $('#sabout').value = planMeta.about || '';
   originalPlan = planSettings();
   $('#sst').textContent = '';
   show('#sov');
 }
 function planSettings() {
-  return { vacFrom: $('#svfrom').value, vacTo: $('#svto').value, horizon: Number($('#shorizon').value) };
+  return {
+    vacFrom: $('#svfrom').value,
+    vacTo: $('#svto').value,
+    horizon: Number($('#shorizon').value),
+    about: $('#sabout').value.trim(),
+  };
 }
 $('#svclear').addEventListener('click', () => {
   $('#svfrom').value = $('#svto').value = '';
@@ -67,7 +73,7 @@ $('#slo').addEventListener('click', async () => {
     return;
   }
   stopAuto();
-  for (const k of ['tempo-cfg', 'tempo-data', 'tempo-dirty', 'tempo-last', 'tempo-no-api'])
+  for (const k of ['tempo-cfg', 'tempo-data', 'tempo-dirty', 'tempo-last', 'tempo-no-api', 'tempo-chat'])
     localStorage.removeItem(k);
   notifyNative({ t: 'logout' });
   try {
@@ -117,8 +123,10 @@ $('#stest').addEventListener('click', async () => {
   const cloud = cloudLink(candidate.oai);
   if (cloud) {
     try {
-      await checkCloud(cloud);
-      $('#sst').textContent += ' Облако на связи, агент готов.';
+      const { chat } = await checkCloud(cloud);
+      $('#sst').textContent +=
+        ' Облако на связи, агент готов.' +
+        (chat === 'claude' ? ' Разговор ведёт Claude.' : chat ? ' Разговор ведёт бесплатная модель.' : ' Вкладке «Агент» нужно обновить программу.');
     } catch (e) {
       $('#sst').textContent += ' Облако: ' + e.message + '.';
     }
@@ -184,6 +192,7 @@ $('#sfm').addEventListener('submit', (e) => {
   configure(next);
   const changes = {};
   if (plan.horizon !== originalPlan.horizon) changes.horizon = plan.horizon;
+  if (plan.about !== originalPlan.about) changes.about = plan.about;
   if (plan.vacFrom !== originalPlan.vacFrom || plan.vacTo !== originalPlan.vacTo) {
     Object.assign(changes, {
       vacFrom: plan.vacFrom,

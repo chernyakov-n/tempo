@@ -1,9 +1,11 @@
 // Облачная часть агента «Темпа»: пароль → модель Cloudflare → JSON с правками.
 // Ничего не хранит и не пишет в журнал. Сами правки проверяет и показывает приложение.
 import { MODES } from '../js/assistant/prompt.js';
+import { chat, claudeKey, goodHistory } from './chat.js';
 
 const MODEL = '@cf/openai/gpt-oss-120b';
-const MAX = 80000; // символов во всём запросе
+const MAX = 80000, // символов во всём запросе
+  MAX_CHAT = 240000; // в разговоре едет вся переписка
 
 const headers = {
   'Access-Control-Allow-Origin': '*', // доступ закрыт паролем, куки не используются
@@ -78,22 +80,29 @@ function reason(e) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     const ip = request.headers.get('CF-Connecting-IP') || 'none';
     if (env.LIMIT && !(await env.LIMIT.limit({ key: ip })).success) return fail('often', 429);
     if (!env.AGENT_KEY) return fail('setup', 503);
     const key = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
     if (!(await same(key, env.AGENT_KEY))) return fail('key', 401);
-    if (request.method === 'GET') return send({ ok: true });
+    if (request.method === 'GET') return send({ ok: true, chat: claudeKey(env) ? 'claude' : 'free' });
     if (request.method !== 'POST') return fail('method', 405);
 
     const raw = await request.text();
-    if (raw.length > MAX) return fail('large', 413);
+    if (raw.length > MAX_CHAT) return fail('large', 413);
     let body;
     try {
       body = JSON.parse(raw);
     } catch {}
+    if (body?.mode === 'chat') {
+      if (!goodHistory(body.messages)) return fail('request', 400);
+      const { response, work } = chat(env, body.messages, reason, headers);
+      ctx?.waitUntil(work);
+      return response;
+    }
+    if (raw.length > MAX) return fail('large', 413);
     if (typeof body?.text !== 'string' || !body.text.trim() || typeof body.context !== 'string')
       return fail('request', 400);
     // старые версии приложения раздел не присылают, они умеют только задачи

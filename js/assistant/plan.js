@@ -10,7 +10,7 @@ import {
   weekdays,
   pad,
 } from '../core/common.js';
-import { projectsById, activeItems } from '../data/store.js';
+import { projectsById, activeItems, planMeta } from '../data/store.js';
 import { cap, isVac, load } from '../core/schedule.js';
 import { view, day } from '../ui/navigation.js';
 import { who, cleanName, onlyWith } from '../core/people.js';
@@ -66,10 +66,15 @@ function agentContext(includeClients = true) {
     );
   }
   const w = new Date();
+  const body = `Календарь:\n${cal.join('\n')}\nПроекты:\n${ps.join('\n')}\nЗадачи:\n${ts.join('\n')}`,
+    now = `Сегодня ${today}, ${weekdays[parseDay(today).getDay()]}, ${pad(w.getHours())}:${pad(w.getMinutes())}.`;
   return {
     pr,
     tr,
-    text: `Сегодня ${today}, ${weekdays[parseDay(today).getDay()]}, ${pad(w.getHours())}:${pad(w.getMinutes())}.${view === 'day' ? ` Новой задаче без указанного дня ставь day ${day}.` : ''}\nКалендарь:\n${cal.join('\n')}\nПроекты:\n${ps.join('\n')}\nЗадачи:\n${ts.join('\n')}`,
+    // для разговора: снимок графика уходит заново, только когда график изменился
+    now,
+    body,
+    text: `${now}${view === 'day' ? ` Новой задаче без указанного дня ставь day ${day}.` : ''}\n${body}`,
   };
 }
 /* проверка ответа: берём только известные задачи и правильные значения */
@@ -174,4 +179,11 @@ function validatePlan(o, c, text) {
   return { reply: agStr(o.reply) || '', acts, lost };
 }
 
-export { agentContext, validatePlan };
+/* снимок для вкладки «Агент»: ещё заказчики и то, что пользователь рассказал о себе в настройках. Долгов и заметок нет */
+function chatContext() {
+  const c = agentContext(),
+    about = (planMeta.about || '').trim();
+  return { ...c, body: (about ? `О пользователе:\n${about}\n` : '') + c.body };
+}
+
+export { agentContext, chatContext, validatePlan };

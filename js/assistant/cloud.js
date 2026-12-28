@@ -13,6 +13,10 @@ const REASONS = {
   large: 'слишком много текста, раздели команду',
   long: 'ответ не поместился, раздели команду на две',
   unclear: 'модель ответила непонятно, попробуй ещё раз',
+  request: 'облачную программу нужно обновить',
+  claude: 'ключ Claude не подходит, проверь его в настройке облака',
+  credit: 'на счёте Claude API закончились деньги',
+  refusal: 'модель отказалась отвечать, скажи иначе',
 };
 async function call(link, init, ms, again = true) {
   const ab = new AbortController(),
@@ -33,7 +37,7 @@ async function call(link, init, ms, again = true) {
   } finally {
     clearTimeout(t);
   }
-  if (!r.ok || !j || typeof j !== 'object')
+  if (!r.ok || !j || typeof j !== 'object' || j.error)
     throw new Error(REASONS[j?.error] || 'облако ответило ошибкой ' + r.status);
   return j;
 }
@@ -44,3 +48,6 @@ export async function requestCloud(link, text, c, mode = 'tasks') {
   if (mode !== 'tasks' && j.mode !== mode) throw new Error('облачную программу нужно обновить');
   return j;
 }
+/* разговор: облако ничего не хранит, поэтому каждый раз уходит вся переписка. Сам запрос не повторяем: он платный */
+export const requestChat = (link, messages) =>
+  call(link, { method: 'POST', body: JSON.stringify({ mode: 'chat', messages }) }, 240000, false);

@@ -738,7 +738,7 @@ test('Облачная программа: пароль, лимиты, разн�
   assert.equal((await call(never, { key: 'bad' })).status, 401);
   assert.equal((await call(never, { env: { AGENT_KEY: '' }, key: '' })).body.error, 'setup');
   assert.equal((await call(never, { env: { LIMIT: { limit: async () => ({ success: false }) } } })).body.error, 'often');
-  assert.deepEqual((await call(never, { method: 'GET' })).body, { ok: true });
+  assert.deepEqual((await call(never, { method: 'GET' })).body, { ok: true, chat: 'free' });
   assert.equal((await call(never, { method: 'OPTIONS' })).status, 204);
   assert.equal((await call(never, { body: { text: 1 } })).status, 400);
   assert.equal((await call(never, { body: { text: 'x', context: 'y'.repeat(90000) } })).status, 413);
@@ -1682,4 +1682,193 @@ test('Меню задачи: дни без текущего, поручение 
   assert.equal(a.$('#tmt').textContent, 'Титры <b> · 11 янв · делает Вера');
   const done = menu('c');
   assert.ok(done.includes('Вернуть в работу') && !done.includes('data-to='));
+});
+/* ---------- вкладка «Агент» */
+const chatOp = (o) => ({
+  op: 'update', ref: null, title: null, project: null, new_project: null, who: null, kind: 'keep', day: null, time: null,
+  due: null, hours: null, fact: null, done: 'keep', note_add: null, subs_add: [], subs_done: [], ...o,
+});
+const chatAnswer = (o) => ({ say: 'Смотри', options: [], letters: [], quick: [], ...o });
+const chatPlan = () =>
+  chatAnswer({
+    options: [
+      { title: 'Спокойно', price: 'Среда плотнее', best: true, letters: [], ops: [chatOp({ ref: 't1', day: '2027-01-13' })] },
+      {
+        title: 'Дожать',
+        price: 'Сгорает вечер',
+        best: true,
+        letters: [{ to: 'Марта', text: 'Покажу <b>завтра</b>' }],
+        ops: [chatOp({ ref: 't2', day: '2027-01-13' }), chatOp({ op: 'delete', ref: 't404' })],
+      },
+    ],
+  });
+async function chatApp(reply, more = {}) {
+  const sent = [],
+    data = empty();
+  data.projects = { p: { name: 'Кофейня', client: 'Марта', c: '#f7c873', st: 'active', o: 1, note: 'тайна проекта' } };
+  data.items = {
+    a: { t: 'Монтаж', p: 'p', w: 'me', k: 'work', d: '2027-01-11', h: 5, o: 1, n: 'тайна задачи' },
+    b: { t: 'Цвет', p: 'p', w: 'me', k: 'work', d: '2027-01-12', h: 9, due: '2027-01-12', o: 2 },
+    c: { t: 'Титры', p: 'p', w: 'me', k: 'work', d: '2027-01-13', h: 2, o: 3 },
+  };
+  data.debts = { d: { t: 'Должник', dir: 'in', sum: 777, cur: 'USD', paid: 0 } };
+  data.meta = { about: 'Помогает Рома' };
+  const a = await app({
+    data,
+    page: { hash: '#agent' },
+    cfg: { oai: LINK },
+    fetch: async (url, req) => {
+      sent.push(JSON.parse(req.body));
+      const v = await reply(sent.length);
+      return { ok: true, status: 200, json: async () => (v.error ? v : { mode: 'chat', answer: v, model: 'claude-opus-5-6' }) };
+    },
+    ...more,
+  });
+  a.state.config.oai = LINK;
+  a.render();
+  const press = (dataset) => a.$('#chat').events.click({ target: { closest: () => ({ dataset }) } });
+  return { a, sent, press, html: () => a.$('#chat').innerHTML };
+}
+test('Разговор с агентом: снимок без долгов и заметок, варианты с часами, внести и отменить', async () => {
+  const { a, sent, press, html } = await chatApp((n) => (n === 1 ? chatPlan() : chatAnswer({ say: 'Ок' })));
+  assert.match(html(), /Рассказывай/);
+  await a.sendChat('Не успеваю <i>');
+  const first = sent[0].messages[0].content;
+  assert.equal(sent[0].mode, 'chat');
+  for (const part of ['Помогает Рома', 'Марта', 'Монтаж', 'Не успеваю']) assert.ok(first.includes(part), part);
+  assert.doesNotMatch(first, /Должник|777|тайна/);
+  assert.match(html(), /Не успеваю &lt;i&gt;/);
+  assert.doesNotMatch(html(), /<b>завтра/);
+  assert.equal(html().split('советую').length, 2, 'советуем один вариант');
+  // часы считает приложение: 2 + 5 и 2 + 9
+  assert.match(html(), /2 → 7 ч/);
+  assert.match(html(), /выйдет 11 ч, предел 10 ч/);
+  assert.match(html(), /«Цвет» встанет на 13 янв, позже срока 12 янв/);
+  assert.match(html(), /Часть правок не распознал/);
+  assert.equal(a.activeItems.a.d, '2027-01-11', 'до «Внести» график прежний');
+  press({ take: '0' });
+  assert.equal(a.activeItems.a.d, '2027-01-13');
+  assert.equal(a.activeItems.b.d, '2027-01-12');
+  assert.match(html(), /внесено, правок: 1/);
+  assert.doesNotMatch(html(), /Покажу/, 'письмо чужого варианта не нужно');
+  press({ take: '1' });
+  assert.equal(a.activeItems.b.d, '2027-01-12', 'второй вариант поверх первого не вносится');
+  press({ revert: '' });
+  assert.equal(a.activeItems.a.d, '2027-01-11');
+  press({ take: '1' });
+  assert.match(html(), /Покажу/);
+  await a.sendChat('Дальше');
+  const next = sent[1].messages;
+  assert.deepEqual(next.slice(0, 1), sent[0].messages, 'прежние реплики не меняются');
+  assert.deepEqual(next.map((m) => m.role), ['user', 'assistant', 'user']);
+  assert.match(next[2].content, /внёс в график «Дожать»[\s\S]*новый снимок/);
+  await a.sendChat('И ещё');
+  assert.doesNotMatch(sent[2].messages[4].content, /Календарь|внёс/, 'без изменений снимок не повторяем');
+  assert.ok(JSON.parse(a.storage['tempo-chat']).log.length >= 6);
+});
+test('Разговор с агентом: сбой не теряет сообщение, старая программа и поздний ответ', async () => {
+  let mode = 'busy';
+  const wait = gate();
+  const { a, sent, press, html } = await chatApp(async () => {
+    if (mode === 'late') await wait.wait;
+    return mode === 'busy' ? { error: 'busy' } : chatAnswer({ say: 'Ответ' });
+  });
+  await a.sendChat('Первое');
+  assert.match(html(), /перегружена[\s\S]*Повторить/);
+  mode = 'ok';
+  await press({ again: '' });
+  assert.deepEqual(sent[1], sent[0]);
+  assert.match(html(), /Ответ/);
+  mode = 'late';
+  const asking = a.sendChat('Второе');
+  assert.equal(a.chatBusy(), true);
+  a.$('#chn').events.click();
+  wait.resolve();
+  await asking;
+  assert.match(html(), /Рассказывай/, 'ответ на прежний разговор не всплывает');
+  assert.equal(a.chatBusy(), false);
+  const old = await chatApp(async () => ({ error: 'request' }));
+  await old.a.sendChat('Привет');
+  assert.match(old.html(), /программу нужно обновить/);
+});
+test('Облачный разговор: Claude потоком, ошибки, запасная бесплатная модель', async () => {
+  const worker = (await import('../cloud/worker.js')).default,
+    KEY = 'k'.repeat(48),
+    CLAUDE = 'sk-ant-' + 'x'.repeat(30),
+    real = globalThis.fetch,
+    good = chatAnswer({ say: 'Да' });
+  const messages = [{ role: 'user', content: 'Привет' }];
+  const stream = (text, end = 'end_turn') => {
+    const raw = [
+      { type: 'message_start', message: { model: 'claude-opus-5-6', usage: { input_tokens: 5 } } },
+      { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: '' } },
+      { type: 'content_block_delta', delta: { type: 'text_delta', text: text.slice(0, 9) } },
+      { type: 'content_block_delta', delta: { type: 'text_delta', text: text.slice(9) } },
+      { type: 'message_delta', delta: { stop_reason: end }, usage: { output_tokens: 7 } },
+    ].map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+    // кусок рвёт русскую букву пополам
+    const bytes = new TextEncoder().encode(raw),
+      cut = bytes.indexOf(0xd0) + 1;
+    return new Response(new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, cut)); c.enqueue(bytes.slice(cut)); c.close(); } }));
+  };
+  const fail = (status, message) => new Response(JSON.stringify({ error: { message } }), { status });
+  const talk = async (claude, { body = { mode: 'chat', messages }, env = { ANTHROPIC_API_KEY: CLAUDE }, ai } = {}) => {
+    const asked = [];
+    globalThis.fetch = async (url, req) => (asked.push([url, req, JSON.parse(req.body)]), claude(asked.length));
+    try {
+      const r = await worker.fetch(
+        new Request('https://a.workers.dev/', { method: 'POST', headers: { Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) }),
+        { AGENT_KEY: KEY, AI: { run: ai || (() => assert.fail('бесплатная модель не нужна')) }, ...env },
+      );
+      return { status: r.status, asked, body: await r.json() };
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  const ok = await talk(() => stream(JSON.stringify(good)));
+  assert.deepEqual(ok.body.answer, good);
+  assert.equal(ok.body.model, 'claude-opus-5-6');
+  const [url, req, sent] = ok.asked[0];
+  assert.equal(url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(req.headers['x-api-key'], CLAUDE);
+  assert.deepEqual(sent.messages, messages);
+  assert.equal(sent.output_config.format.type, 'json_schema');
+  for (const k of ['temperature', 'thinking', 'tool_choice']) assert.ok(!(k in sent), k);
+  assert.ok(!JSON.stringify(ok.body).includes(CLAUDE));
+  const code = async (r) => (await talk(r)).body.error;
+  assert.equal(await code(() => fail(401, 'invalid x-api-key')), 'claude');
+  assert.equal(await code(() => fail(400, 'Your credit balance is too low')), 'credit');
+  assert.equal(await code(() => fail(529, 'Overloaded')), 'busy');
+  assert.equal(await code(() => stream('{"say', 'max_tokens')), 'long');
+  assert.equal(await code(() => stream('', 'refusal')), 'refusal');
+  const again = await talk((n) => (n === 1 ? stream('', 'schema_enforcement_failed') : stream(JSON.stringify(good))));
+  assert.equal(again.asked.length, 2);
+  assert.deepEqual(again.body.answer, good);
+  const plain = await talk((n) => (n === 1 ? fail(400, 'Schema is too complex for compilation.') : stream(JSON.stringify(good))));
+  assert.ok(!plain.asked[1][2].output_config.format);
+  assert.deepEqual(plain.body.answer, good);
+  // без ключа — бесплатная модель, в Anthropic ничего не уходит
+  for (const env of [{}, { ANTHROPIC_API_KEY: 'off' }]) {
+    const free = await talk(() => assert.fail('Claude не подключён'), {
+      env,
+      ai: async () => ({ choices: [{ message: { content: JSON.stringify(good) } }] }),
+    });
+    assert.deepEqual(free.body.answer, good);
+    assert.equal(free.body.model, 'gpt-oss-120b');
+  }
+  for (const bad of [undefined, [], [{ role: 'assistant', content: 'x' }], [...messages, ...messages, ...messages], [{ role: 'user', content: '' }]])
+    assert.equal((await talk(() => assert.fail(), { body: { mode: 'chat', messages: bad } })).status, 400);
+});
+test('Схема разговора подходит Claude: у каждого объекта закрытый список обязательных полей', async () => {
+  const { CHATSCH, CHAT } = await import('../js/assistant/prompt.js');
+  (function walk(v) {
+    if (!v || typeof v !== 'object') return;
+    if (v.type === 'object') {
+      assert.equal(v.additionalProperties, false);
+      assert.deepEqual([...v.required].sort(), Object.keys(v.properties).sort());
+    }
+    assert.ok(!('nullable' in v) && !('oneOf' in v) && !('maxItems' in v));
+    Object.values(v).forEach(walk);
+  })(CHATSCH);
+  assert.doesNotMatch(CHAT, /undefined|\$\{/);
 });

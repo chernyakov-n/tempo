@@ -5,6 +5,7 @@ import { openTask } from './features/tasks.js';
 import { sync, syncUI } from './data/sync.js';
 import { rebuild, config, activeItems } from './data/store.js';
 import { micUI } from './assistant/voice.js';
+import { chatBusy } from './assistant/chat.js';
 import { scheduleNotifications } from './data/notifications.js';
 import './features/taskmenu.js';
 import './features/projects.js';
@@ -19,6 +20,7 @@ const newDay = () => {
   if (
     iso(new Date()) === today ||
     document.querySelector('.ov.on') ||
+    chatBusy() ||
     $('#qi').value ||
     document.activeElement?.closest('.sadd')
   )
