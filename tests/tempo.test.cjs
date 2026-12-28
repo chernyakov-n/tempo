@@ -1782,7 +1782,7 @@ test('Разговор с агентом: сбой не теряет сообщ�
   mode = 'late';
   const asking = a.sendChat('Второе');
   assert.equal(a.chatBusy(), true);
-  a.$('#chn').events.click();
+  press({ clear: '' });
   wait.resolve();
   await asking;
   assert.match(html(), /Рассказывай/, 'ответ на прежний разговор не всплывает');
@@ -1790,6 +1790,43 @@ test('Разговор с агентом: сбой не теряет сообщ�
   const old = await chatApp(async () => ({ error: 'request' }));
   await old.a.sendChat('Привет');
   assert.match(old.html(), /программу нужно обновить/);
+});
+test('Память агента: пишется из разговора, переживает очистку чата, лишнее стирается', async () => {
+  const facts = ['По средам не работает <i>после 17:00</i>', 'помогает рома.', '  '];
+  const { a, sent, press, html } = await chatApp((n) => chatAnswer(n === 1 ? { remember: facts } : {}));
+  const about = () => a.state.database.meta.about;
+  assert.match(html(), /Что агент помнит/, 'в настройках уже есть рассказ');
+  assert.doesNotMatch(html(), /Очистить чат/, 'пустой чат чистить незачем');
+  await a.sendChat('Запомни про среды');
+  assert.equal(about(), 'Помогает Рома\nПо средам не работает <i>после 17:00</i>', 'известное не дублируем');
+  assert.match(html(), /Запомнил:<\/b> По средам не работает &lt;i&gt;после/);
+  await a.sendChat('Дальше');
+  assert.doesNotMatch(sent[1].messages[2].content, /Календарь/, 'ради памяти график заново не шлём');
+  press({ clear: '' });
+  assert.match(html(), /Рассказывай[\s\S]*Что агент помнит/);
+  assert.deepEqual(JSON.parse(a.storage['tempo-chat']).turns, []);
+  assert.match(about(), /По средам/, 'память осталась');
+  await a.sendChat('Привет');
+  assert.equal(sent[2].messages.length, 1);
+  assert.match(sent[2].messages[0].content, /По средам не работает/, 'новый чат знает то же самое');
+  assert.doesNotMatch(sent[2].messages[0].content, /Запомни про среды/);
+});
+test('Память агента: забыть, вернуть чат и не мешать отмене правок', async () => {
+  const { a, sent, press, html } = await chatApp((n) => (n === 1 ? chatPlan() : chatAnswer(n === 2 ? { remember: ['Монтирует по утрам'] } : {})));
+  await a.sendChat('Не успеваю');
+  press({ take: '0' });
+  await a.sendChat('Утром мне легче');
+  assert.match(html(), /data-revert/, 'память не отнимает отмену внесённого');
+  press({ forget: '3.0' });
+  assert.equal(a.state.database.meta.about, 'Помогает Рома');
+  assert.doesNotMatch(html(), /Запомнил/);
+  await a.sendChat('Дальше');
+  assert.match(sent[2].messages.at(-1).content, /больше это не записывай: «Монтирует по утрам»/);
+  const before = html();
+  press({ clear: '' });
+  assert.match(html(), /Рассказывай/);
+  a.$('#tu').events.click();
+  assert.equal(html(), before, 'очистку можно отменить');
 });
 test('Облачный разговор: Claude потоком, ошибки, запасная бесплатная модель', async () => {
   const worker = (await import('../cloud/worker.js')).default,

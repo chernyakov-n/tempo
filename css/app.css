@@ -2149,11 +2149,6 @@ html.held .ov {
 #v-agent {
   padding-bottom: var(--kb, 0px);
 }
-#chn {
-  font-size: 16px;
-  font-weight: 600;
-  padding: 0 12px;
-}
 #chat {
   max-width: 860px;
 }
@@ -2203,6 +2198,41 @@ html.held .ov {
   font-size: 13px;
   line-height: 18px;
   color: var(--mute);
+}
+.memo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0 var(--px);
+  max-width: 66ch;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--mute);
+}
+.memo b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.memo span {
+  overflow-wrap: anywhere;
+}
+.memo + .memo {
+  margin-top: -12px;
+}
+.memo .lnk {
+  flex: none;
+  min-height: 44px;
+}
+.cfoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin: 24px var(--px) 0;
+}
+.cfoot .lnk {
+  min-height: 44px;
+  font-size: 16px;
 }
 .say {
   margin: 0;

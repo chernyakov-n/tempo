@@ -129,7 +129,6 @@
       <section id="v-agent" hidden>
         <div class="cbar">
           <h2>Агент</h2>
-          <button type="button" class="nb" id="chn" hidden>Новый разговор</button>
         </div>
         <div id="chat"></div>
       </section>
@@ -419,7 +418,7 @@
           <label>Последний день отпуска<input type="date" id="svto" /></label>
           <button class="lnk w" type="button" id="svclear">Убрать отпуск</button>
           <label class="w"
-            >Что агенту знать о тебе<textarea
+            >Что агент о тебе помнит<textarea
               id="sabout"
               rows="4"
               maxlength="4000"
@@ -427,8 +426,9 @@
             ></textarea
           ></label>
           <p class="note">
-            Вкладка «Агент» отправляет через ту же программу всю переписку, график, проекты с заказчиками и
-            этот рассказ. Если в облаке подключён Claude, их получает Anthropic. Долги и заметки не уходят.
+            Агент сам дописывает сюда то, что пригодится и дальше. Правь и стирай как удобно, очистка чата память не
+            трогает. Вкладка «Агент» отправляет через ту же программу всю переписку, график, проекты с заказчиками и
+            эту память. Если в облаке подключён Claude, их получает Anthropic. Долги и заметки не уходят.
           </p>
           <p class="note" id="sst" role="status"></p>
         </div>

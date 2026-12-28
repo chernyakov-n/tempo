@@ -11,15 +11,17 @@ import { cloudEnabled } from './groq.js';
 import { keyUI } from '../features/settings.js';
 import { chatContext, validatePlan } from './plan.js';
 import { fit } from './fit.js';
+import { forget, hasMemory, remember, writeMemory } from './memory.js';
 import { commitTasks, doneText, forecast, showPlan, taskKit, taskView } from './preview.js';
 
 /* log — что на экране, turns — переписка для модели слово в слово, ctx — последний снимок графика, который она видела.
-   Всё лежит только на этом устройстве, в репозиторий с задачами не уходит */
+   Всё лежит только на этом устройстве, в репозиторий с задачами не уходит. То, что агент запомнил о пользователе,
+   живёт отдельно, в memory.js: очистка чата его не трогает */
 const EMPTY = () => ({ log: [], turns: [], ctx: null, note: '' });
 let chat = storage.get('tempo-chat') || EMPTY(),
   busy = false,
   error = '',
-  round = 0, // начали новый разговор: ответ на старый уже не нужен
+  round = 0, // чат очистили: ответ на старое уже не нужен
   undo = null; // { entry, back, version } — последнее внесённое, пока план с тех пор не меняли
 const save = () => storage.set('tempo-chat', chat);
 export const chatBusy = () => busy;
@@ -74,6 +76,9 @@ function clean(a) {
     quick: list(a.quick, 3)
       .map((x) => line(x, 40))
       .filter(Boolean),
+    facts: list(a.remember, 3)
+      .map((x) => line(x, 300).replace(/\s+/g, ' '))
+      .filter(Boolean),
   };
 }
 
@@ -99,6 +104,43 @@ const signature = ({ model, instead }) =>
     : modelName(model) +
       (instead?.model ? `. ${modelName(instead.model)}: ${WHY[instead.why] || 'не справилась с ответом'}` : '');
 
+/* ---------- память */
+/* пишем сразу, а под ответом показываем, что записано: лишнее можно тут же стереть */
+function learn(facts) {
+  const same = chatContext().body === chat.ctx.body,
+    fresh = undo?.version === taskKit.version(),
+    { kept, full } = remember(facts);
+  if (kept.length) {
+    // агент сам это и сказал: ради памяти новый снимок графика ему не нужен
+    if (same) chat.ctx.body = chatContext().body;
+    // план не менялся, внесённое по-прежнему можно отменить
+    if (fresh) undo.version = taskKit.version();
+    if (config.token) sync(true);
+  }
+  return { kept, full };
+}
+function unlearn(m, i) {
+  const fact = m.kept[i],
+    { log } = chat,
+    before = forget(fact);
+  m.kept = m.kept.filter((x) => x !== fact);
+  // скажем модели, иначе запишет то же самое ещё раз
+  chat.forgot = [...(chat.forgot || []), fact];
+  save();
+  render();
+  toast('Забыл', () => {
+    writeMemory(before);
+    if (chat.log === log) {
+      m.kept.splice(i, 0, fact);
+      chat.forgot = (chat.forgot || []).filter((x) => x !== fact);
+      save();
+    }
+    render();
+    if (config.token) sync(true);
+  });
+  if (config.token) sync(true);
+}
+
 /* ---------- отправка */
 /* реплики, на которые ещё нет ответа: после обрыва связи их может накопиться несколько */
 const waiting = () => {
@@ -113,6 +155,7 @@ async function ask() {
     fresh = c.body !== chat.ctx?.body,
     content = [
       chat.note && `Приложение сообщает: ${chat.note}`,
+      chat.forgot?.length && `Пользователь стёр из памяти, больше это не записывай: ${chat.forgot.map((x) => `«${x}»`).join(', ')}.`,
       fresh && (chat.ctx ? 'График изменился, новый снимок:\n' : '') + c.body,
       c.now,
       waiting().join('\n'),
@@ -125,14 +168,16 @@ async function ask() {
   show('end');
   try {
     if (!link) throw new Error('не подключена ссылка агента');
-    if (JSON.stringify(turns).length > LIMIT) throw new Error('разговор стал слишком длинным, начни новый');
+    if (JSON.stringify(turns).length > LIMIT) throw new Error('чат стал слишком длинным, очисти его');
     const r = await requestChat(link, turns);
     if (mine !== round) return;
     if (!r.answer) throw new Error('облачную программу нужно обновить');
     chat.turns = [...turns, { role: 'assistant', content: JSON.stringify(r.answer) }];
     chat.ctx = { pr: c.pr, tr: c.tr, body: c.body };
-    chat.log.push({ ...clean(r.answer), by: signature(r) });
+    const { facts, ...reply } = clean(r.answer);
+    chat.log.push({ ...reply, ...learn(facts), by: signature(r) });
     chat.note = '';
+    chat.forgot = [];
     save();
   } catch (e) {
     if (mine !== round) return;
@@ -223,20 +268,28 @@ const mail = (list, key) =>
   (list || []).map((x, i) => letter(x, `${key}.${i}`)).join('');
 const letter = (x, key) =>
   `<div class="let"><div class="lh"><b>${esc(x.to || 'Сообщение')}</b><button type="button" class="lnk" data-copy="${key}">Скопировать</button></div><p>${esc(x.text)}</p></div>`;
+const memo = (m, k) =>
+  (m.kept || [])
+    .map((x, i) => `<p class="memo"><span><b>Запомнил:</b> ${esc(x)}</span><button type="button" class="lnk" data-forget="${k}.${i}">Забыть</button></p>`)
+    .join('') + (m.full ? '<p class="memo"><span>Память заполнена, новое не записал. Убери из неё лишнее.</span></p>' : '');
 function entry(m, k) {
   if (m.role === 'user') return `<p class="me">${esc(m.text)}</p>`;
   const now = m === last(),
     open = now && !m.done && chat.ctx;
-  return `<article class="ag"${now ? ' id="lastAnswer"' : ''}>${m.by ? `<p class="by">${esc(m.by)}</p>` : ''}${m.say ? `<p class="say">${esc(m.say)}</p>` : ''}${open ? m.options.map((o, i) => option(o, i, !busy, k)).join('') : past(m) + mail(m.options[m.done?.i]?.letters, `${k}.${m.done?.i}`)}${mail(m.letters, `${k}.all`)}${now && !m.done && m.quick.length ? `<div class="chips">${m.quick.map((q) => `<button type="button" class="chip" data-say="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}</article>`;
+  return `<article class="ag"${now ? ' id="lastAnswer"' : ''}>${m.by ? `<p class="by">${esc(m.by)}</p>` : ''}${m.say ? `<p class="say">${esc(m.say)}</p>` : ''}${open ? m.options.map((o, i) => option(o, i, !busy, k)).join('') : past(m) + mail(m.options[m.done?.i]?.letters, `${k}.${m.done?.i}`)}${mail(m.letters, `${k}.all`)}${memo(m, k)}${now && !m.done && m.quick.length ? `<div class="chips">${m.quick.map((q) => `<button type="button" class="chip" data-say="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}</article>`;
 }
 
 /* ---------- экран */
 let shown = '';
 function renderChat() {
   const ready = cloudEnabled(),
-    empty = !chat.log.length;
-  $('#chn').hidden = empty;
-  const html = !ready
+    empty = !chat.log.length,
+    // чат открывается с конца, поэтому очистка тоже в конце
+    foot = [
+      !empty && '<button type="button" class="lnk" data-clear>Очистить чат</button>',
+      hasMemory() && '<button type="button" class="lnk" data-memory>Что агент помнит</button>',
+    ].filter(Boolean);
+  let html = !ready
     ? '<p class="fin">Агент не подключён</p><p class="lead">На каждом устройстве ссылку агента вставляют один раз. Нажми «Подключить», вставь её в поле, где стоит курсор, и сохрани.</p><div class="chips"><button type="button" class="btn main" data-connect>Подключить</button></div>'
     : empty
       ? `<p class="fin">Рассказывай, что происходит</p><p class="lead">Задачи, переносы, срывы, новый заказ. Предложу варианты и покажу, чего каждый стоит. В график попадёт только то, что ты внесёшь сам.</p><div class="chips">${STARTERS.map((q) => `<button type="button" class="chip" data-say="${esc(q)}">${esc(q)}</button>`).join('')}</div>`
@@ -246,6 +299,7 @@ function renderChat() {
           : waiting().length
             ? `<div class="oops" role="alert"><p>${error ? 'Не получилось: ' + esc(error) + '.' : 'Ответ не пришёл.'}</p><button type="button" class="btn" data-again>Повторить</button></div>`
             : '');
+  if (ready && foot.length) html += `<div class="cfoot">${foot.join('')}</div>`;
   if (html === shown) return;
   shown = html;
   $('#chat').innerHTML = html;
@@ -283,7 +337,16 @@ $('#chat').addEventListener('click', (e) => {
     keyUI();
     return $('#sw').focus();
   }
-  const { take, tune, say, again, revert: back, copy: which } = b.dataset;
+  const { take, tune, say, again, revert: back, copy: which, clear, memory, forget: fact } = b.dataset;
+  if (clear !== undefined) return clearChat();
+  if (memory !== undefined) {
+    $('#gear').click();
+    return $('#sabout').scrollIntoView({ block: 'center' });
+  }
+  if (fact) {
+    const [k, i] = fact.split('.');
+    return unlearn(chat.log[k], Number(i));
+  }
   if (say !== undefined) return sendChat(say);
   if (again !== undefined) return ask();
   if (back !== undefined) return revert();
@@ -307,7 +370,7 @@ $('#chat').addEventListener('click', (e) => {
     apply: (acts) => commit(m, i, acts),
   });
 });
-$('#chn').addEventListener('click', () => {
+function clearChat() {
   const before = chat;
   round++;
   busy = false;
@@ -316,11 +379,11 @@ $('#chn').addEventListener('click', () => {
   save();
   render();
   scrollTo(0, 0);
-  toast('Начали заново', () => {
+  toast(hasMemory() ? 'Чат очищен, память осталась' : 'Чат очищен', () => {
     round++;
     busy = false;
     chat = before;
     save();
     render();
   });
-});
+}
