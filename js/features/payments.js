@@ -20,7 +20,7 @@ const stamp = (x) => Math.max(Date.now(), (x?.u || 0) + 1);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Меняем все долги и проекты одним сохранением. Откат не затрагивает остальные данные.
-export function saveDebts(changes, message) {
+export function saveDebts(changes, message, settled = '') {
   const debts = { ...database.debts },
     projects = { ...database.projects };
   const previous = new Map(),
@@ -36,7 +36,7 @@ export function saveDebts(changes, message) {
   for (const id of affected) {
     const p = projectsById[id];
     if (!p) continue;
-    const project = projectAfterPayments(p, debts, id);
+    const project = projectAfterPayments(p, debts, id, id === settled);
     if (project === p) continue;
     previousProjects.set(id, p);
     projects[id] = { ...project, u: stamp(p) };
@@ -106,7 +106,7 @@ export function historyRows(debt) {
         return `<div class="pay-line payment-row${p.cancelled ? ' reversed' : ''}">
       <div><b>${esc(dateText(p.date))}</b>${detail ? `<p class="note">${esc(detail)}</p>` : ''}</div>
       <div class="pay-right"><b>${esc(formatAmount(p.amount, cur))}</b>
-      ${p.cancelled ? '<span class="note">Отменено</span>' : `<button type="button" class="pay-reverse" data-reverse="${esc(p.id)}">Отменить</button>`}</div>
+      ${p.cancelled ? '<span class="note">Отменено</span>' : `<span><button type="button" class="pay-reverse pay-change" data-change="${esc(p.id)}">Изменить</button><button type="button" class="pay-reverse" data-reverse="${esc(p.id)}">Отменить</button></span>`}</div>
     </div>`;
       })
       .join('') || '<p class="note">Оплат пока нет.</p>'
@@ -135,7 +135,7 @@ onClose(() => {
 function findGroup(key, dir) {
   return debtGroups(dir).find((g) => g.key === key);
 }
-export function openPayment({ id, key, dir }) {
+export function openPayment({ id, key, dir, sum, cur, date }) {
   const x = debtsById[id];
   const group = id
     ? x && !x.done && { name: x.t, entries: [[id, x]], totals: { [x.cur]: rest(x) } }
@@ -157,16 +157,21 @@ export function openPayment({ id, key, dir }) {
         `<option value="${esc(cur)}">${esc(cur)} · ${esc(formatAmount(group.totals[cur], cur))}</option>`,
     )
     .join('');
-  $('#payCurrency').value = currencies[0];
+  $('#payCurrency').value = currencies.includes(cur) ? cur : currencies[0];
   $('#payRule').hidden = !!id;
   $('#payAmountLabel').textContent = draft.dir === 'in' ? 'Сколько получил' : 'Сколько отдал';
   $('#payDate').max = $('#payDate').value = iso(new Date());
+  if (date) $('#payDate').value = date;
   $('#payAmount').value = '';
   selectMode(draft.full);
+  if (sum > 0) {
+    $('#payAmount').value = String(sum).replace('.', ',');
+    typed();
+  }
   show('#payDialog');
   if (!draft.full) focusPC('#payAmount');
 }
-function selectMode(full) {
+function markMode(full) {
   draft.full = full;
   for (const [id, active] of [
     ['#payFull', full],
@@ -175,8 +180,15 @@ function selectMode(full) {
     $(id).classList.toggle('on', active);
     $(id).setAttribute('aria-pressed', String(active));
   }
-  $('#payAmount').readOnly = full;
+}
+function selectMode(full) {
+  markMode(full);
   $('#payAmount').value = full ? String(draft.totals[$('#payCurrency').value]).replace('.', ',') : '';
+  preview();
+}
+/* сумму можно вписать сразу, без переключателя: он сам покажет, весь это остаток или часть */
+function typed() {
+  markMode(parseAmount($('#payAmount').value) === draft.totals[$('#payCurrency').value]);
   preview();
 }
 function preview() {
@@ -192,7 +204,6 @@ function preview() {
   try {
     checkPaymentDate($('#payDate').value);
     const amount = draft.full ? total : parseAmount(input);
-    if (!draft.full && amount === total) throw Error('Это весь остаток. Выбери «Полная оплата».');
     const parts = allocatePayment(draft.entries, cur, amount);
     const breakdown = draft.id
       ? ''
@@ -219,7 +230,9 @@ $('#payPartial').addEventListener('click', () => {
   $('#payAmount').focus();
 });
 $('#payCurrency').addEventListener('change', () => selectMode(draft.full));
-$('#payAmount').addEventListener('input', preview);
+$('#payAmount').addEventListener('input', typed);
+// подставленный остаток выделен целиком: новая сумма сразу пишется вместо него
+$('#payAmount').addEventListener('focus', () => draft?.full && $('#payAmount').select());
 $('#payDate').addEventListener('input', preview);
 $('#payDate').addEventListener('change', preview);
 $('#payDialog').addEventListener('click', (e) => {

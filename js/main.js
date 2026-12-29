@@ -1,6 +1,7 @@
 import { $, today, iso } from './core/common.js';
 import { view, day, render } from './ui/navigation.js';
 import { openDebt } from './features/money.js';
+import { openIncome } from './features/income.js';
 import { openTask } from './features/tasks.js';
 import { sync, syncUI } from './data/sync.js';
 import { rebuild, config, activeItems } from './data/store.js';
@@ -13,7 +14,11 @@ import './data/backup.js';
 import './features/settings.js';
 
 $('#add').addEventListener('click', () =>
-  view === 'money' ? openDebt(null) : openTask(null, { d: view === 'day' ? day : today }),
+  view === 'money'
+    ? openDebt(null)
+    : view === 'income'
+      ? openIncome()
+      : openTask(null, { d: view === 'day' ? day : today }),
 );
 /* наступила полночь — перезагрузиться на новый день, если ничего не набирают */
 const newDay = () => {

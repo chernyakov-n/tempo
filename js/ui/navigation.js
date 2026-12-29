@@ -5,6 +5,7 @@ import { renderDay } from './day.js';
 import { dueDebtCount } from '../core/money.js';
 import { renderProjects } from './projects.js';
 import { renderMoney } from './money.js';
+import { renderIncome } from './income.js';
 import { track } from '../core/projects.js';
 import { agentEnabled } from '../assistant/groq.js';
 import { toast } from './dialogs.js';
@@ -22,7 +23,9 @@ let day = today,
 const viewHooks = [],
   extra = {}; // разделы, которые рисуют себя сами: они зависят от навигации, а не наоборот
 const registerView = (name, draw) => (extra[name] = draw),
-  isCal = (v) => v === 'week' || v === 'month';
+  isCal = (v) => v === 'week' || v === 'month',
+  isMoney = (v) => v === 'money' || v === 'income',
+  tabOf = (v) => (isCal(v) ? 'plan' : isMoney(v) ? 'money' : v);
 let shownView = view;
 function onViewChange(fn) {
   viewHooks.push(fn);
@@ -41,7 +44,7 @@ function render() {
   if (isCal(view)) cal = view;
   document
     .querySelectorAll('.tabs [data-v]')
-    .forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (isCal(act) ? 'plan' : act)));
+    .forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === tabOf(act)));
   document.querySelectorAll('.cv [data-v]').forEach((b) => {
     b.classList.toggle('on', b.dataset.v === view);
     b.setAttribute('aria-pressed', b.dataset.v === view);
@@ -50,12 +53,15 @@ function render() {
   $('#v-cal').hidden = !isCal(view);
   $('#v-agent').hidden = view !== 'agent';
   $('#v-projects').hidden = view !== 'projects';
-  $('#v-money').hidden = view !== 'money';
-  $('#foot').hidden = view === 'money' || view === 'agent';
+  $('#v-money').hidden = !isMoney(view);
+  $('#debts').hidden = view !== 'money';
+  $('#income').hidden = view !== 'income';
+  $('#foot').hidden = isMoney(view) || view === 'agent';
   $('#add').hidden = view === 'agent';
   // словами про деньги понимает только агент, без него остаётся «+ Долг»
-  $('#qa').hidden = $('#qs').hidden = $('#qh').hidden = view === 'money' && !agentEnabled();
-  $('#add').title = view === 'money' ? 'Новый долг' : 'Новая задача';
+  $('#qa').hidden = $('#qs').hidden = $('#qh').hidden =
+    view === 'income' || (view === 'money' && !agentEnabled());
+  $('#add').title = { money: 'Новый долг', income: 'Новый доход' }[view] || 'Новая задача';
   $('#add').setAttribute('aria-label', $('#add').title);
   {
     const n = dueDebtCount();
@@ -73,6 +79,7 @@ function render() {
     } else renderDay(day);
   } else if (view === 'projects') renderProjects();
   else if (view === 'money') renderMoney();
+  else if (view === 'income') renderIncome();
   else if (extra[view]) extra[view]();
   else renderCalendar(view, anc);
 }

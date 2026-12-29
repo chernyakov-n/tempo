@@ -148,9 +148,18 @@
       </section>
       <section id="v-money" hidden>
         <div class="cbar"><h2>Деньги</h2></div>
-        <div id="msum"></div>
-        <div id="mlist"></div>
-        <div id="mdone"></div>
+        <div class="seg cv" role="group" aria-label="Показать">
+          <button type="button" data-v="money">Долги</button><button type="button" data-v="income">Доходы</button>
+        </div>
+        <div id="debts">
+          <div id="msum"></div>
+          <div id="mlist"></div>
+          <div id="mdone"></div>
+        </div>
+        <div id="income" hidden>
+          <div id="incomeTop"></div>
+          <div id="incomeList"></div>
+        </div>
       </section>
       <div class="foot" id="foot" hidden>
         <div class="ld">
@@ -301,6 +310,54 @@
           <button type="button" class="del" id="mx">Удалить</button
           ><span style="display: flex; gap: 10px"
             ><button type="button" class="btn" id="mc2">Отмена</button
+            ><button class="btn main">Сохранить</button></span
+          >
+        </div>
+      </form>
+    </div>
+    <div class="ov" id="incomeDialog">
+      <form class="sheet" id="incomeForm" role="dialog" aria-labelledby="incomeTitle" novalidate>
+        <div class="shh">
+          <h2 id="incomeTitle">Новый доход</h2>
+          <button type="button" class="x" data-close aria-label="Закрыть">×</button>
+        </div>
+        <div class="pay-line pay-summary" id="incomeDebt" hidden>
+          <div>
+            <b id="incomeDebtName"></b>
+            <p class="note" id="incomeDebtNote"></p>
+          </div>
+          <button type="button" class="btn" id="incomeOpenDebt">Открыть долг</button>
+        </div>
+        <div class="f">
+          <label>Сумма<input id="incomeSum" inputmode="decimal" autocomplete="off" /></label>
+          <label id="incomeCurField"
+            >Валюта<select id="incomeCur">
+              <option value="">Выбери</option>
+              <option value="BYN">BYN, Br</option>
+              <option value="RUB">RUB, ₽</option>
+              <option value="USD">USD, $</option>
+              <option value="EUR">EUR, €</option>
+            </select></label
+          >
+          <label id="incomeWhoField" class="w"
+            >Заказчик<input id="incomeWho" list="incomeNames" autocomplete="off" /></label
+          ><datalist id="incomeNames"></datalist>
+          <div class="w pay-summary" id="incomeMatch" hidden>
+            <p id="incomeMatchText"></p>
+            <button type="button" class="btn pay-action" id="incomeToDebt">Списать с долга</button>
+          </div>
+          <label>Дата<input type="date" id="incomeDate" required /></label>
+          <label id="incomeProjectField">Проект<select id="incomeProject"></select></label>
+          <label id="incomeNoteField" class="w">Комментарий<input id="incomeNote" autocomplete="off" /></label>
+          <label id="incomePaidField" class="rw w" hidden
+            ><input id="incomePaid" type="checkbox" />Проект оплачен полностью</label
+          >
+        </div>
+        <p class="merr" role="alert" id="incomeError"></p>
+        <div class="acts">
+          <button type="button" class="del" id="incomeDelete">Удалить</button
+          ><span style="display: flex; gap: 10px"
+            ><button type="button" class="btn" data-close>Отмена</button
             ><button class="btn main">Сохранить</button></span
           >
         </div>

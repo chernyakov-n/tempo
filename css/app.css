@@ -1397,16 +1397,20 @@ main.settling > * {
 /* ---------- деньги */
 #v-money #msum,
 #v-money #mlist,
-#v-money #mdone {
+#v-money #mdone,
+#incomeTop,
+#incomeList {
   margin-inline: var(--px);
 }
-#msum {
+#msum,
+#incomeTop {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 3px;
   margin-bottom: 28px;
 }
-#msum .hint {
+#msum .hint,
+#incomeTop .hint {
   grid-column: 1/-1;
   margin-top: 8px;
 }
@@ -1519,6 +1523,29 @@ main.settling > * {
   gap: 12px;
   padding: 6px 0;
 }
+/* доход: строка целиком открывает правку */
+#incomeList {
+  display: grid;
+  gap: 28px;
+  max-width: 760px;
+}
+.income-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  text-align: start;
+}
+.income-row .ms {
+  font-size: 17px;
+}
+#incomeMatch,
+#incomeMatchText {
+  margin: 0;
+}
 #mdone [data-mid] .it {
   padding-inline: 14px;
 }
@@ -1600,6 +1627,10 @@ main.settling > * {
   font-size: 15px;
   padding: 4px 0;
   min-height: 40px;
+}
+.pay-change {
+  color: var(--ink);
+  margin-right: 14px;
 }
 .reversed b {
   text-decoration: line-through;
@@ -2478,6 +2509,7 @@ html.held .ov {
   }
   #fm .f,
   #mfm .f,
+  #incomeForm .f,
   #payForm .f,
   .f.ae {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -340,6 +340,8 @@ const STEPS = {
     const d = debtDescription(x).filter(Boolean).join(' · ');
     if (d) r.line('За что', d);
     r.warn.push(...nameNote(a.v, t));
+    if (x.dir === 'in' && x.paid > 0)
+      r.warn.push(`${t.name}: из «Доходов» уйдёт ${formatAmount(x.paid, x.cur)}.`);
     r.done = 'Удалено: ' + t.name;
     return [[id, { del: true }]];
   },

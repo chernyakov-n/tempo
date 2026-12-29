@@ -27,11 +27,14 @@ export function withHistory(debt, payments) {
   if (paid > total) throw Error('Сумма платежей больше долга. Проверь историю оплат.');
   return { ...debt, payments, paid: paid / 100, done: paid === total };
 }
-export function projectAfterPayments(project, debts, id) {
-  const incoming = Object.values(debts).filter((x) => !x.del && x.dir === 'in' && x.p === id);
-  if (!incoming.length) return project;
-  const paid = incoming.every((x) => x.done);
-  const money = paid ? 'paid' : incoming.some((x) => x.done || x.paid > 0) ? 'half' : 'unpaid';
+/* settled — при записи дохода отметили, что проект оплачен полностью */
+export function projectAfterPayments(project, debts, id, settled = false) {
+  const linked = Object.values(debts).filter((x) => !x.del && x.dir === 'in' && x.p === id),
+    incoming = linked.filter((x) => !x.inc);
+  // доход без долга не говорит, сколько всего стоит проект: это предоплата, пока не отметили иначе
+  if (!incoming.length && !settled && (!linked.length || (project.money || 'unpaid') !== 'unpaid')) return project;
+  const paid = settled || (incoming.length > 0 && incoming.every((x) => x.done));
+  const money = paid ? 'paid' : linked.some((x) => x.done || x.paid > 0) ? 'half' : 'unpaid';
   if (paid && project.st === 'done') return { ...project, money, st: 'arch', ar: iso(new Date()) };
   if (!paid && project.st === 'arch') return { ...project, money, st: 'done', ar: '' };
   return money === project.money ? project : { ...project, money };
@@ -79,7 +82,8 @@ export function allocatePayment(entries, cur, amount) {
 
 // Повторная отправка общей оплаты не дублирует её части, отмена сохраняется.
 export function mergePayments(x, y, merged) {
-  if (!x.payments && !y.payments) return merged;
+  // у дохода без долга один платёж, он меняется вместе с записью: берём более позднюю целиком
+  if ((!x.payments && !y.payments) || merged.inc) return merged;
   const byId = new Map();
   for (const p of [...(x.payments || []), ...(y.payments || [])]) {
     const prev = byId.get(p.id);

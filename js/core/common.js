@@ -81,7 +81,7 @@ const plural = (n, one, few, many) => {
   return n + ' ' + (a > 10 && a < 15 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many);
 };
 const today = iso(new Date());
-const views = ['day', 'week', 'month', 'agent', 'projects', 'money'];
+const views = ['day', 'week', 'month', 'agent', 'projects', 'money', 'income'];
 
 export {
   within,

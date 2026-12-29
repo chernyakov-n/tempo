@@ -108,7 +108,7 @@ $('#backupFile').addEventListener('change', async (e) => {
           counts[0] +
           ', задач — ' +
           counts[1] +
-          ', долгов — ' +
+          ', долгов и доходов — ' +
           counts[2] +
           '. Изменения попадут в синхронизацию.',
       )

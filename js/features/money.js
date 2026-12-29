@@ -5,6 +5,7 @@ import { debtsById, storage, projectsById, putDebt, deleteDebt } from '../data/s
 import { show, focusPC, onClose, toast, close } from '../ui/dialogs.js';
 import { render } from '../ui/navigation.js';
 import { saveDebt, openPayment, reversePayment, historyRows } from './payments.js';
+import { openIncome } from './income.js';
 
 let currentDebt = null,
   debtDirection = 'in',
@@ -13,7 +14,7 @@ let currentDebt = null,
 function fields() {
   return JSON.stringify([
     debtDirection,
-    ...['#mw', '#ms', '#mc', '#mdue', '#mpr', '#mn'].map((key) => $(key).value),
+    ...['#mw', '#ms', '#mc', '#mpd', '#mdue', '#mpr', '#mn'].map((key) => $(key).value),
   ]);
 }
 function editorReady(changingPayment = false) {
@@ -28,13 +29,14 @@ function editorReady(changingPayment = false) {
   }
   return true;
 }
+const paidBefore = (x) => (x?.done ? num(x.sum) : num(x?.paid));
 function showBalance() {
   const debt = debtsById[currentDebt];
   if (!debt) return;
   const sum = parseAmount($('#ms').value),
-    paid = debt.done ? num(debt.sum) : num(debt.paid);
+    paid = parseAmount($('#mpd').value);
   const balance = $('#debtBalance');
-  if (!(sum > 0) || sum < paid) balance.textContent = 'Проверь сумму';
+  if (!(sum > 0) || !(paid <= sum)) balance.textContent = 'Проверь сумму';
   else
     balance.textContent =
       sum === paid ? 'Оплачен' : 'Остаток ' + formatAmount(rest({ sum, paid }), $('#mc').value);
@@ -86,8 +88,7 @@ function openDebt(id, pre = {}) {
   $('#mc').value = x.cur || '';
   const payments = id ? paymentHistory(x) : [];
   const locked = payments.some((p) => !p.cancelled);
-  $('#mpd').readOnly = !!id;
-  $('#mpd').value = s(x.done ? x.sum : x.paid);
+  $('#mpd').value = s(paidBefore(x));
   $('#mc').disabled = locked;
   document.querySelectorAll('#mseg [data-md]').forEach((b) => (b.disabled = locked));
   $('#lockedTerms').hidden = !locked;
@@ -111,7 +112,8 @@ onClose(() => (currentDebt = null));
 $('#ms').addEventListener('input', showBalance);
 $('#mc').addEventListener('change', showBalance);
 $('#mpd').addEventListener('input', () => {
-  $('#initialDateField').hidden = !!currentDebt || !(parseAmount($('#mpd').value) > 0);
+  $('#initialDateField').hidden = !(parseAmount($('#mpd').value) > paidBefore(debtsById[currentDebt]));
+  showBalance();
 });
 $('#payFromEditor').addEventListener('click', () => {
   if (!editorReady(true)) return;
@@ -120,8 +122,12 @@ $('#payFromEditor').addEventListener('click', () => {
   openPayment({ id });
 });
 $('#paymentRows').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-reverse]');
-  if (b && editorReady(true)) reversePayment(currentDebt, b.dataset.reverse);
+  const b = e.target.closest('[data-reverse], [data-change]');
+  if (!b || !editorReady(true)) return;
+  const id = currentDebt;
+  if (b.dataset.reverse) return reversePayment(id, b.dataset.reverse);
+  close();
+  openIncome(id, b.dataset.change);
 });
 $('#mseg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-md]');
@@ -137,7 +143,8 @@ $('#mfm').addEventListener('submit', (e) => {
   const o = currentDebt ? debtsById[currentDebt] : {};
   const t = $('#mw').value.trim(),
     sum = parseAmount($('#ms').value),
-    paid = currentDebt ? (o.done ? num(o.sum) : num(o.paid)) : parseAmount($('#mpd').value),
+    paid = parseAmount($('#mpd').value),
+    before = paidBefore(o),
     cur = $('#mc').value;
   const er = !t
     ? 'Напиши, кто или кому.'
@@ -149,7 +156,9 @@ $('#mfm').addEventListener('submit', (e) => {
           ? 'В оплаченной части должно быть число.'
           : paid > sum
             ? 'Оплачено больше, чем сумма долга.'
-            : '';
+            : paid < before
+              ? 'Чтобы уменьшить оплаченное, измени или отмени оплату в истории.'
+              : '';
   $('#merr').textContent = er;
   if (er) return;
   const x = {
@@ -163,13 +172,16 @@ $('#mfm').addEventListener('submit', (e) => {
     n: $('#mn').value.trim(),
     o: o.o ?? Math.max(0, ...Object.values(debtsById).map((y) => y.o || 0)) + 1,
   };
-  let next;
+  let next,
+    msg = 'Сохранено: ' + t;
   try {
-    next = currentDebt
-      ? withHistory(x, paymentHistory(o))
-      : paid > 0
-        ? recordPayment(x, paid, $('#initialDate').value)
-        : withHistory(x, []);
+    next = withHistory(x, currentDebt ? paymentHistory(o) : []);
+    // дописали в «Уже вернули»: разница становится оплатой с датой
+    const extra = Math.round((paid - before) * 100) / 100;
+    if (extra > 0) {
+      next = recordPayment(next, extra, $('#initialDate').value);
+      if (currentDebt) msg = (x.dir === 'in' ? 'Получил ' : 'Отдал ') + formatAmount(extra, cur) + ' · ' + t;
+    }
   } catch (e) {
     $('#merr').textContent = e.message;
     return;
@@ -177,12 +189,15 @@ $('#mfm').addEventListener('submit', (e) => {
   const id = currentDebt || 'd' + Date.now().toString(36);
   storage.set('tempo-cur', cur);
   close();
-  saveDebt(id, next, next.done && !o.done ? 'Долг закрыт: ' + t : 'Сохранено: ' + t);
+  saveDebt(id, next, next.done && !o.done ? 'Долг закрыт: ' + t : msg);
 });
 $('#mx').addEventListener('click', () => {
   if (!currentDebt || !editorReady()) return;
   if ($('#mx').textContent === 'Удалить') {
     $('#mx').textContent = 'Точно удалить?';
+    const x = debtsById[currentDebt];
+    if (x.dir === 'in' && paidBefore(x))
+      $('#merr').textContent = `Вместе с долгом из «Доходов» уйдёт ${formatAmount(paidBefore(x), x.cur)}.`;
     return;
   }
   const id = currentDebt,

@@ -84,7 +84,7 @@ function renderMoney() {
   /* неоплаченные проекты, по которым сумма ещё не записана */
   const has = new Set(
       Object.values(debtsById)
-        .filter((x) => x.dir === 'in')
+        .filter((x) => x.dir === 'in' && !x.inc)
         .map((x) => x.p),
     ),
     un = Object.entries(projectsById).filter(
@@ -103,7 +103,7 @@ function renderMoney() {
     })
     .join('');
   const dn = Object.entries(debtsById)
-    .filter(([, x]) => x.done)
+    .filter(([, x]) => x.done && !x.inc)
     .sort((a, b) => (b[1].u || 0) - (a[1].u || 0));
   $('#mdone').innerHTML = dn.length
     ? `<details class="md" data-group="closed"${expanded.has('closed') ? ' open' : ''}><summary>Закрытые: ${dn.length}</summary>${dn.map(([k, x]) => debtCard(k, x)).join('')}</details>`
